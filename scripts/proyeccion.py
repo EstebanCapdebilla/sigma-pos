@@ -1,5 +1,9 @@
 ﻿"""Proyección de consumo de insumos críticos con Prophet y sugerencias de compra.
 
+Versión prophet-v6: los días en que el local no abrió no se usan para entrenar y se proyectan en 0;
+según la historia del insumo se usa el consumo estimado por el administrador (menos de 8 semanas),
+Prophet semanal (desde 8 semanas) o Prophet con temporada del año (desde 1 año).
+
 Lee los datos de prueba de datos/sinteticos/ (generados por generar_dataset.py),
 proyecta el consumo diario de cada insumo crítico a 14 días usando el día de la
 semana, el inicio de mes y los feriados de Chile, datos que sirven para cualquier
@@ -28,7 +32,19 @@ SALIDA = os.path.join(DATOS, "proyeccion")
 HORIZONTE = 14
 HORIZONTES_COMPRA = (7, 14)
 ORIGENES_VALIDACION = 13  # cortes de la validación histórica, separados por 4 semanas (cubren todo el año)
-VERSION_MODELO = "prophet-v5"
+VERSION_MODELO = "prophet-v6"
+VERSION_ESTIMADO = "estimado-admin"  # proyección plana con el consumo semanal que indica el administrador
+
+# Niveles según cuánta historia tiene el insumo (días desde su primer consumo):
+#   menos de 8 semanas  -> no se usa el modelo: se usa el consumo semanal estimado por el administrador
+#   desde 8 semanas     -> Prophet con día de la semana, inicio de mes y feriados
+#   desde 1 año         -> además, la temporada del año (suave, con pocas curvas)
+MIN_DIAS_MODELO = 56
+MIN_DIAS_ANUAL = 365
+ORDEN_ANUAL = 3
+
+# Días cerrados: en la serie de consumo van como NaN (sin dato). Así el modelo no aprende
+# "ese día se vendió 0", y al proyectar esos días quedan en 0.
 
 # Corrección reciente: compara lo real con lo esperado en los últimos días y ajusta la proyección.
 DIAS_CORRECCION = 14
@@ -59,45 +75,86 @@ def variables_calendario(fechas):
                          "es_feriado": [float(bool(nombre_feriado(f.date()))) for f in fechas]}, index=fechas)
 
 
+def marcar_cerrados(serie, abierto):
+    """Pone NaN (sin dato) en los días en que el local no abrió. abierto: serie booleana por fecha."""
+    return serie.where(abierto.reindex(serie.index, fill_value=False))
+
+
+def dias_de_historia(serie):
+    """Días desde el primer consumo registrado del insumo hasta el último día de la serie."""
+    usados = serie[serie > 0]
+    return 0 if usados.empty else (serie.index.max() - usados.index.min()).days + 1
+
+
+def nivel(serie):
+    """'estimado' (poca historia), 'semanal' (desde 8 semanas) o 'anual' (desde 1 año)."""
+    dias = dias_de_historia(serie)
+    if dias < MIN_DIAS_MODELO:
+        return "estimado"
+    return "anual" if dias >= MIN_DIAS_ANUAL else "semanal"
+
+
 def entrenar(serie, muestras_incertidumbre=1000):
-    """Ajusta Prophet a una serie diaria (índice fecha) y lo devuelve.
+    """Ajusta Prophet a una serie diaria (índice fecha, NaN en días cerrados) y lo devuelve.
 
     Se modela log(1 + consumo): así los efectos (día de la semana, feriado, inicio de mes)
     se multiplican entre sí y un domingo feriado no da consumo negativo.
+    Solo se usan los días abiertos desde el primer consumo del insumo; la temporada del año
+    se agrega cuando hay al menos un año de historia.
     """
-    df = pd.DataFrame({"ds": serie.index, "y": np.log1p(serie.values)})
-    df = df.join(variables_calendario(serie.index), on="ds")
-    m = Prophet(weekly_seasonality=True, yearly_seasonality=False, daily_seasonality=False,
+    s = serie.dropna()
+    usados = s[s > 0]
+    if len(usados):
+        s = s[s.index >= usados.index.min()]
+    if len(s) < 2:
+        raise ValueError(f"Muy poca historia para entrenar ({len(s)} días con datos).")
+    df = pd.DataFrame({"ds": s.index, "y": np.log1p(s.values)})
+    df = df.join(variables_calendario(s.index), on="ds")
+    anual = nivel(serie) == "anual"
+    m = Prophet(weekly_seasonality=True, yearly_seasonality=ORDEN_ANUAL if anual else False, daily_seasonality=False,
                 interval_width=0.80, uncertainty_samples=muestras_incertidumbre)
-    # Un solo efecto para todos los feriados: con 2 años hay muy pocos casos de cada feriado por separado
+    # Un solo efecto para todos los feriados en que se abre: hay muy pocos casos de cada feriado por separado
     for col in ["inicio_mes", "es_feriado"]:
         m.add_regressor(col)
     m.fit(df)
     return m
 
 
-def proyectar(modelo, desde, dias):
-    fechas = pd.date_range(desde, periods=dias, freq="D")
-    futuro = pd.DataFrame({"ds": fechas}).join(variables_calendario(fechas), on="ds")
-    p = modelo.predict(futuro)
+def predecir(modelo, fechas):
+    """Predicción de Prophet para unas fechas (en unidades de consumo, nunca negativa)."""
+    fechas = pd.DatetimeIndex(fechas)
+    p = modelo.predict(pd.DataFrame({"ds": fechas}).join(variables_calendario(fechas), on="ds"))
     for c in ("yhat", "yhat_lower", "yhat_upper"):
         if c in p:  # sin muestras de incertidumbre Prophet no entrega los límites
             p[c] = np.expm1(p[c]).clip(lower=0)
     return p.set_index("ds")
 
 
+def proyectar(modelo, desde, dias, cerrados=()):
+    """Proyección de los próximos días; los días cerrados quedan en 0."""
+    p = predecir(modelo, pd.date_range(desde, periods=dias, freq="D"))
+    cerrado = p.index.normalize().isin(pd.DatetimeIndex(list(cerrados)))
+    for c in ("yhat", "yhat_lower", "yhat_upper"):
+        if c in p:
+            p.loc[cerrado, c] = 0.0
+    return p
+
+
 def factor_reciente(modelo, serie):
-    """Factor de ajuste: 1 si los últimos días fueron como se esperaba; menor a 1 si se consumió menos."""
-    esperado = proyectar(modelo, serie.index[-DIAS_CORRECCION], DIAS_CORRECCION)["yhat"].sum()
+    """Factor de ajuste: 1 si los últimos días abiertos fueron como se esperaba; menor a 1 si se consumió menos."""
+    ultimos = serie.dropna().iloc[-DIAS_CORRECCION:]
+    if ultimos.empty:
+        return 1.0
+    esperado = predecir(modelo, ultimos.index)["yhat"].sum()
     if esperado <= 0:
         return 1.0
-    diferencia = serie.iloc[-DIAS_CORRECCION:].sum() / esperado - 1
+    diferencia = ultimos.sum() / esperado - 1
     return 1 + np.clip(FUERZA_CORRECCION * diferencia, -LIMITE_CORRECCION, LIMITE_CORRECCION)
 
 
-def proyectar_corregido(modelo, serie, desde, dias):
+def proyectar_corregido(modelo, serie, desde, dias, cerrados=()):
     """Proyección de Prophet ajustada con la corrección reciente; serie son los datos usados al entrenar."""
-    p = proyectar(modelo, desde, dias)
+    p = proyectar(modelo, desde, dias, cerrados)
     factor = factor_reciente(modelo, serie)
     for c in ("yhat", "yhat_lower", "yhat_upper"):
         if c in p:
@@ -105,22 +162,46 @@ def proyectar_corregido(modelo, serie, desde, dias):
     return p
 
 
+def proyectar_estimado(consumo_semanal, desde, dias, cerrados=(), dias_abiertos_semana=7):
+    """Para insumos con poca historia: reparte el consumo semanal que indicó el administrador
+    en partes iguales entre los días que abre el local. Sin rango probable (se desconoce)."""
+    fechas = pd.date_range(desde, periods=dias, freq="D")
+    diario = float(consumo_semanal) / max(1, dias_abiertos_semana)
+    valores = np.where(fechas.normalize().isin(pd.DatetimeIndex(list(cerrados))), 0.0, diario)
+    return pd.DataFrame({"yhat": valores, "yhat_lower": valores, "yhat_upper": valores}, index=fechas)
+
+
 def validar(serie):
-    """Validación histórica: proyecta 14 días desde varios cortes y compara con lo real."""
+    """Validación histórica: proyecta 14 días desde varios cortes y compara con lo real.
+
+    Solo usa los cortes con al menos 8 semanas de historia antes; con un local nuevo puede no haber
+    ninguno, y entonces devuelve una tabla vacía (el insumo queda "sin evaluar").
+    Los días cerrados del tramo evaluado (NaN) se proyectan en 0, como en la proyección real.
+    """
     fin = serie.index.max()
     resultados = []
     for k in range(ORIGENES_VALIDACION, 0, -1):
         corte = fin - pd.Timedelta(days=HORIZONTE + 28 * (k - 1))
-        entrenamiento, real = serie[serie.index < corte], serie[corte:corte + pd.Timedelta(days=HORIZONTE - 1)]
-        pred = proyectar_corregido(entrenar(entrenamiento, muestras_incertidumbre=0), entrenamiento, corte, HORIZONTE)["yhat"]
-        ingenuo = np.tile(entrenamiento.iloc[-7:].values, 2)  # repetir la semana anterior
+        entrenamiento = serie[serie.index < corte]
+        if nivel(entrenamiento) == "estimado":
+            continue
+        real = serie[corte:corte + pd.Timedelta(days=HORIZONTE - 1)]
+        if len(real) < HORIZONTE:
+            continue
+        cerrados = real.index[real.isna()]
+        pred = proyectar_corregido(entrenar(entrenamiento, muestras_incertidumbre=0), entrenamiento, corte, HORIZONTE, cerrados)["yhat"]
+        real = real.fillna(0.0)
+        ingenuo = np.tile(entrenamiento.iloc[-7:].fillna(0.0).values, 2)  # repetir la semana anterior
         for nombre, p in (("prophet", pred.values), ("semana_anterior", ingenuo)):
             semanal_real = real.values.reshape(2, 7).sum(axis=1)
             semanal_pred = p.reshape(2, 7).sum(axis=1)
+            con_consumo = semanal_real > 0
+            if not con_consumo.any():
+                continue
             resultados.append({"corte": corte.date(), "metodo": nombre,
-                               "mape_semanal": np.mean(np.abs(semanal_real - semanal_pred) / semanal_real) * 100,
+                               "mape_semanal": np.mean(np.abs(semanal_real - semanal_pred)[con_consumo] / semanal_real[con_consumo]) * 100,
                                "rmse_diario": np.sqrt(np.mean((real.values - p) ** 2))})
-    return pd.DataFrame(resultados)
+    return pd.DataFrame(resultados, columns=["corte", "metodo", "mape_semanal", "rmse_diario"])
 
 
 def stock_al_cierre(d, fecha):
@@ -162,7 +243,8 @@ def main():
     insumos = d["insumos"].set_index("insumo_id")
     criticos = insumos[insumos["es_critico"]].index.tolist()
     consumo = consumo_por_insumo(d["ventas_diarias"], d["recetas"])
-    consumo = consumo.reindex(pd.date_range(consumo.index.min(), consumo.index.max(), freq="D"), fill_value=0.0)
+    # Los días sin ventas (local cerrado) quedan sin dato (NaN): no se aprenden como consumo 0
+    consumo = consumo.reindex(pd.date_range(consumo.index.min(), consumo.index.max(), freq="D"))
     ultimo_dia = consumo.index.max()
     desde = ultimo_dia + pd.Timedelta(days=1)
     generacion = datetime.now().replace(microsecond=0)
@@ -173,12 +255,13 @@ def main():
         print(f"- {nombre}: validando y entrenando...")
         val = validar(consumo[iid])
         resumen = val.groupby("metodo")[["mape_semanal", "rmse_diario"]].mean()
-        metricas.append({"insumo_id": iid, "insumo": nombre, "fecha_evaluacion": ultimo_dia.date(),
-                         "mape": round(resumen.at["prophet", "mape_semanal"], 2),
-                         "rmse": round(resumen.at["prophet", "rmse_diario"], 3),
-                         "mape_semana_anterior": round(resumen.at["semana_anterior", "mape_semanal"], 2),
-                         "rmse_semana_anterior": round(resumen.at["semana_anterior", "rmse_diario"], 3),
-                         "version_modelo": VERSION_MODELO})
+        if "prophet" in resumen.index and "semana_anterior" in resumen.index:  # sin cortes evaluables: sin métrica
+            metricas.append({"insumo_id": iid, "insumo": nombre, "fecha_evaluacion": ultimo_dia.date(),
+                             "mape": round(resumen.at["prophet", "mape_semanal"], 2),
+                             "rmse": round(resumen.at["prophet", "rmse_diario"], 3),
+                             "mape_semana_anterior": round(resumen.at["semana_anterior", "mape_semanal"], 2),
+                             "rmse_semana_anterior": round(resumen.at["semana_anterior", "rmse_diario"], 3),
+                             "version_modelo": VERSION_MODELO})
         p = proyectar_corregido(entrenar(consumo[iid]), consumo[iid], desde, HORIZONTE)
         predicciones[iid] = p
         for fecha, r in p.iterrows():

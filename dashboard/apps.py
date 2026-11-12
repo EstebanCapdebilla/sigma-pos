@@ -6,6 +6,8 @@ PERMISOS_ADMINISTRADOR = [
     ('auth', 'user', ['add', 'change', 'view']),
     ('auth', 'group', ['view']),
     ('dashboard', 'diminsumo', ['change', 'view']),
+    ('dashboard', 'horariolocal', ['change', 'view']),
+    ('dashboard', 'diacerrado', ['add', 'change', 'delete', 'view']),
     ('dashboard', 'bitacoraaccion', ['view']),
 ]
 

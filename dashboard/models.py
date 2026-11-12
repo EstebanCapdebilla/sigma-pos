@@ -53,9 +53,15 @@ class DimInsumo(models.Model):
     vida_util_dias = models.SmallIntegerField(null=True, blank=True)
     es_perecible = models.BooleanField(default=False)
     es_critico = models.BooleanField(default=False)  # se proyecta con el modelo
+    # Solo para insumos con menos de 8 semanas de historia: el modelo todavía no puede proyectarlos
+    consumo_semanal_estimado = models.DecimalField(
+        'consumo semanal estimado', max_digits=10, decimal_places=3, null=True, blank=True,
+        help_text='Cuánto se usa en una semana normal. Solo se usa mientras el insumo tenga menos de 8 semanas de historia.')
 
     class Meta:
         db_table = 'dim_insumo'
+        verbose_name = 'insumo'
+        verbose_name_plural = 'insumos'
 
     def __str__(self):
         return self.nombre
@@ -239,6 +245,68 @@ class EtlEjecucion(models.Model):
 
     class Meta:
         db_table = 'etl_ejecucion'
+
+
+# ---------------------------------------------------------------------------
+# Calendario del local: qué días abre. Lo define el administrador en el panel.
+# El motor predictivo proyecta 0 en los días cerrados (ver scripts/proyeccion.py).
+# ---------------------------------------------------------------------------
+
+DIAS_SEMANA = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']
+
+
+class HorarioLocal(models.Model):
+    """Días de la semana que abre el local. Hay una sola fila (se crea con la migración)."""
+    abre_lunes = models.BooleanField('Lunes', default=True)
+    abre_martes = models.BooleanField('Martes', default=True)
+    abre_miercoles = models.BooleanField('Miércoles', default=True)
+    abre_jueves = models.BooleanField('Jueves', default=True)
+    abre_viernes = models.BooleanField('Viernes', default=True)
+    abre_sabado = models.BooleanField('Sábado', default=True)
+    abre_domingo = models.BooleanField('Domingo', default=True)
+
+    class Meta:
+        db_table = 'horario_local'
+        verbose_name = 'horario del local'
+        verbose_name_plural = 'horario del local'
+
+    def __str__(self):
+        abiertos = [self._meta.get_field(f'abre_{d}').verbose_name for d in DIAS_SEMANA if getattr(self, f'abre_{d}')]
+        return 'Abre: ' + (', '.join(abiertos) if abiertos else 'ningún día')
+
+    @classmethod
+    def actual(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+    def abre(self, fecha):
+        return getattr(self, f'abre_{DIAS_SEMANA[fecha.weekday()]}')
+
+
+class DiaCerrado(models.Model):
+    """Día puntual en que el local no abre (un feriado, vacaciones, un arreglo).
+
+    Un feriado que no está en esta lista se considera abierto si su día de la semana está en el horario.
+    """
+    fecha = models.DateField(unique=True)
+    motivo = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        db_table = 'dia_cerrado'
+        ordering = ['fecha']
+        verbose_name = 'día cerrado'
+        verbose_name_plural = 'días cerrados'
+
+    def __str__(self):
+        return f'{self.fecha:%d-%m-%Y}' + (f' ({self.motivo})' if self.motivo else '')
+
+
+def dias_cerrados(desde, hasta):
+    """Fechas entre desde y hasta (incluidas) en que el local no abre, según el horario y los días cerrados."""
+    from datetime import timedelta
+    horario = HorarioLocal.actual()
+    puntuales = set(DiaCerrado.objects.filter(fecha__gte=desde, fecha__lte=hasta).values_list('fecha', flat=True))
+    dias = ((hasta - desde).days + 1) if hasta >= desde else 0
+    return {d for d in (desde + timedelta(days=n) for n in range(dias)) if d in puntuales or not horario.abre(d)}
 
 
 # ---------------------------------------------------------------------------

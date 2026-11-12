@@ -249,3 +249,100 @@ class ArchivosEstaticosTests(TestCase):
         self.assertEqual(r.status_code, 200)
         # Intentar salir de la carpeta static se rechaza (400 o 404), nunca entrega el archivo
         self.assertIn(self.client.get('/static/../core/settings.py').status_code, (400, 404))
+
+
+# ---------------------------------------------------------------------------
+# Calendario del local y motor prophet-v6 (scripts/proyeccion.py)
+# ---------------------------------------------------------------------------
+
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from .models import DiaCerrado, HorarioLocal, dias_cerrados  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'scripts'))
+import proyeccion  # noqa: E402
+
+
+class CalendarioLocalTests(TestCase):
+    def test_horario_y_dias_cerrados(self):
+        horario = HorarioLocal.actual()               # la migración lo crea con todos los días abiertos
+        self.assertEqual(dias_cerrados(date(2026, 12, 1), date(2026, 12, 7)), set())
+        horario.abre_sabado = horario.abre_domingo = False
+        horario.save()
+        DiaCerrado.objects.create(fecha=date(2026, 12, 25), motivo='Navidad')
+        cerrados = dias_cerrados(date(2026, 12, 21), date(2026, 12, 27))
+        self.assertEqual(cerrados, {date(2026, 12, 25), date(2026, 12, 26), date(2026, 12, 27)})  # jueves 25, sáb y dom
+
+    def test_feriado_no_marcado_se_considera_abierto(self):
+        self.assertNotIn(date(2026, 12, 8), dias_cerrados(date(2026, 12, 8), date(2026, 12, 8)))  # Inmaculada Concepción
+
+    def test_administrador_edita_el_calendario_en_el_panel(self):
+        admin = User.objects.create_user('duena', password=CLAVE, is_staff=True)
+        admin.groups.add(Group.objects.get(name='Administrador'))
+        self.client.force_login(admin)
+        self.assertEqual(self.client.get('/admin/dashboard/horariolocal/1/change/').status_code, 200)
+        self.assertEqual(self.client.get('/admin/dashboard/diacerrado/add/').status_code, 200)
+
+
+class MotorV6Tests(TestCase):
+    """Partes del motor que no necesitan entrenar (rápidas) y una proyección real con Prophet."""
+
+    @staticmethod
+    def serie(dias, fin=date(2026, 10, 30)):
+        fechas = pd.date_range(end=pd.Timestamp(fin), periods=dias, freq='D')
+        valores = np.where(fechas.dayofweek >= 4, 30.0, 20.0)  # viernes a domingo se vende más
+        return pd.Series(valores, index=fechas)
+
+    def test_nivel_segun_historia(self):
+        self.assertEqual(proyeccion.nivel(self.serie(30)), 'estimado')
+        self.assertEqual(proyeccion.nivel(self.serie(100)), 'semanal')
+        self.assertEqual(proyeccion.nivel(self.serie(400)), 'anual')
+        self.assertEqual(proyeccion.nivel(pd.Series(dtype=float)), 'estimado')
+
+    def test_dias_sin_ventas_no_se_usan(self):
+        s = self.serie(14)
+        abierto = pd.Series(s.index.dayofweek < 5, index=s.index)  # sábado y domingo sin tickets
+        marcada = proyeccion.marcar_cerrados(s, abierto)
+        self.assertTrue(marcada[s.index.dayofweek >= 5].isna().all())
+        self.assertFalse(marcada[s.index.dayofweek < 5].isna().any())
+
+    def test_estimado_se_reparte_en_los_dias_abiertos(self):
+        desde = pd.Timestamp('2026-11-02')  # lunes
+        cerrados = {date(2026, 11, 7), date(2026, 11, 8)}
+        p = proyeccion.proyectar_estimado(Decimal('50'), desde, 7, cerrados, dias_abiertos_semana=5)
+        self.assertAlmostEqual(p['yhat'].sum(), 50.0)
+        self.assertEqual(p['yhat'].iloc[0], 10.0)
+        self.assertEqual(p.loc['2026-11-07', 'yhat'], 0.0)
+
+    def test_validacion_con_poca_historia_queda_sin_evaluar(self):
+        self.assertTrue(proyeccion.validar(self.serie(40)).empty)  # antes fallaba con un local nuevo
+
+    def test_proyeccion_pone_cero_en_dias_cerrados(self):
+        s = self.serie(120)
+        modelo = proyeccion.entrenar(s, muestras_incertidumbre=0)
+        desde = s.index.max() + pd.Timedelta(days=1)
+        cerrado = (desde + pd.Timedelta(days=2)).date()
+        p = proyeccion.proyectar_corregido(modelo, s, desde, 7, {cerrado})
+        self.assertEqual(p.loc[pd.Timestamp(cerrado), 'yhat'], 0.0)
+        abiertos = p.drop(pd.Timestamp(cerrado))['yhat']
+        self.assertTrue(((abiertos > 15) & (abiertos < 35)).all())
+
+
+class ComprasConPocaHistoriaTests(DatosSigma):
+    def test_aviso_de_insumo_critico_sin_sugerencia(self):
+        DimInsumo.objects.create(nombre='Salsa nueva', unidad_medida='kg', costo_unitario=Decimal('900'), es_critico=True)
+        self.client.force_login(self.encargado)
+        r = self.client.get(reverse('dashboard:sugerencias'))
+        self.assertContains(r, '1 insumo sin sugerencia')
+        self.assertContains(r, 'Salsa nueva')
+        self.assertContains(r, 'Pídele al administrador')
+
+    def test_insumo_estimado_se_marca_como_estimado(self):
+        PrediccionDemanda.objects.filter(insumo=self.tomate).update(version_modelo='estimado-admin')
+        self.client.force_login(self.encargado)
+        r = self.client.get(reverse('dashboard:sugerencias'))
+        self.assertContains(r, '>Estimado<')

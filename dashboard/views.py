@@ -56,6 +56,8 @@ DIAS_ALERTA = 2
 
 # Días que se pide comprar en la tarjeta y en las alertas.
 HORIZONTE_INICIO = 7
+# Versión con que scripts/proyeccion.py guarda las proyecciones hechas con el consumo estimado por el administrador
+VERSION_ESTIMADO = 'estimado-admin'
 
 
 def pesos(valor):
@@ -277,8 +279,12 @@ def filas_sugerencias(fecha_ref):
         proyectado = sum(float(p.cantidad_predicha) for p in tramo)
         rango_bajo = sum(float(p.limite_inferior) for p in tramo)
         rango_alto = sum(float(p.limite_superior) for p in tramo)
-        metrica = metricas.get(s.insumo_id)
+        # Insumo con poca historia: se proyectó con el consumo semanal que indicó el administrador
+        estimado = bool(pred) and pred[0].version_modelo == VERSION_ESTIMADO
+        metrica = None if estimado else metricas.get(s.insumo_id)
         clase, confianza = nivel_confianza(metrica.mape if metrica else None)
+        if estimado:
+            confianza = 'Estimado'
         filas.append({
             'insumo': s.insumo,
             'usado': usado.get(s.insumo_id, 0),
@@ -297,7 +303,8 @@ def filas_sugerencias(fecha_ref):
             'referencia': metrica.mape_referencia if metrica else None,
             'rango_bajo': rango_bajo,
             'rango_alto': rango_alto,
-            'margen': (rango_alto - rango_bajo) / 2 / proyectado * 100 if proyectado > 0 else None,
+            'margen': (rango_alto - rango_bajo) / 2 / proyectado * 100 if proyectado > 0 and not estimado else None,
+            'estimado': estimado,
             'dias_alcanza': dias_que_alcanza(s.stock_actual, [float(p.cantidad_predicha) for p in pred]),
             'cubre_todo': dias_que_alcanza(s.stock_actual, [float(p.cantidad_predicha) for p in pred]) == len(pred),
         })
@@ -402,7 +409,11 @@ def sugerencias(request):
             comprar_14 = sugerida_v2(sugerencia_14)[1] if sugerencia_14 else None
 
     por_comprar = [f for f in filas if f['comprar'] > 0 and f['estado'] != 'comprada']
+    # Insumos críticos sin sugerencia: tienen poca historia y el administrador no indicó su consumo estimado
+    sin_sugerencia = list(DimInsumo.objects.filter(es_critico=True)
+                          .exclude(insumo_id__in=[f['insumo'].insumo_id for f in filas]).order_by('nombre'))
     return render(request, 'dashboard/sugerencias.html', {
+        'sin_sugerencia': sin_sugerencia,
         'fecha_ref': fecha_ref,
         'generacion': generacion,
         'horizonte': HORIZONTE_INICIO,

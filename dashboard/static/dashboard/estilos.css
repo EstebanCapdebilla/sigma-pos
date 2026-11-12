@@ -662,6 +662,7 @@ dialog.modal::backdrop { background: rgba(43, 30, 23, 0.5); backdrop-filter: blu
 .caja-clave { padding: 14px 16px; background: var(--superficie-2); border: 1px solid var(--borde); border-radius: var(--radio-chico); }
 .caja-clave.consejo { background: var(--primario-suave); border-color: #EBC7B3; }
 .caja-clave.consejo strong:first-child { color: var(--primario-oscuro); }
+.aviso-historial { margin-bottom: 18px; }
 .formula { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; }
 .formula > span { padding: 4px 10px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 8px; }
 .formula b { color: var(--primario); }
