@@ -1,76 +1,125 @@
 {% extends 'dashboard/base.html' %}
 {% comment %}
-  Página de Inicio: lo primero que ve el administrador.
-  Los datos llegan desde la función inicio() de dashboard/views.py.
+  Página de Inicio (rediseño): lo primero que ve el administrador.
+  Cada tarjeta tiene un botón "i" que abre una ventana con la explicación y qué hacer.
+  Los datos llegan desde la función inicio() de dashboard/views.py (sin cambios).
 {% endcomment %}
 
 {% block titulo %}Resumen del local{% endblock %}
 
 {% block contenido %}
 
-    <h1>Resumen del local</h1>
+    <div class="encabezado-pagina">
+        <div>
+            <p class="saludo" data-saludo="{{ user.first_name|default:user.get_username }}">Hola, {{ user.first_name|default:user.get_username }}</p>
+            <h1>Resumen del local</h1>
+            {% if not sin_datos %}<p class="subtitulo">Datos hasta el {{ fecha_ref|date:"l j \d\e F" }}</p>{% endif %}
+        </div>
+        {% if not sin_datos and puede_operar %}
+            <div class="acciones-pagina">
+                <a class="boton boton-principal" href="{% url 'dashboard:sugerencias' %}"><svg class="icono"><use href="#i-compras"/></svg>Ver qué comprar</a>
+            </div>
+        {% endif %}
+    </div>
 
-    {# Aviso cuando la base analítica todavía no tiene ventas. #}
     {% if sin_datos %}
-        <section class="tarjeta">
-            <p>Todavía no hay datos para mostrar. Vuelve cuando se hayan cargado las primeras ventas.</p>
+        <section class="panel">
+            <div class="vacio">
+                <svg class="icono"><use href="#i-grafico"/></svg>
+                <p>Todavía no hay datos para mostrar. Vuelve cuando se hayan cargado las primeras ventas.</p>
+            </div>
         </section>
     {% else %}
-        <p class="subtitulo">Datos hasta el {{ fecha_ref|date:"l j \d\e F" }}</p>
 
-        {# ---------- Cuatro tarjetas con las cifras clave ---------- #}
-        <section class="tarjetas" aria-label="Cifras clave">
+        {# ---------- Lo importante hoy, en una frase ---------- #}
+        <section class="resumen-hoy" aria-label="Lo importante hoy">
+            <svg class="icono"><use href="#{% if alertas %}i-alerta{% else %}i-check{% endif %}"/></svg>
+            {% if alertas %}
+                {% with primero=alertas.0 %}
+                <p><strong>{{ alertas|length }} insumo{{ alertas|pluralize }}</strong> requiere{{ alertas|pluralize:"n" }} atención hoy.
+                   Lo más urgente: <strong>{{ primero.nombre }}</strong> ({{ primero.mensaje|lower }}).</p>
+                {% endwith %}
+            {% else %}
+                <p><strong>Todo en orden.</strong> Ningún insumo está bajo el mínimo ni por acabarse.</p>
+            {% endif %}
+            {% if puede_operar %}<a class="boton" href="#avisos">Revisar avisos</a>{% endif %}
+        </section>
 
-            {# Tarjeta 1: ventas del último día contra el mismo día de la semana anterior. Solo la ve el Administrador. #}
+        {# ---------- Cifras clave ---------- #}
+        <section class="kpis" aria-label="Cifras clave">
+
+            {# Ventas: solo la ve el Administrador. #}
             {% if puede_admin %}
-            <article class="tarjeta">
-                <h2>Ventas del {{ fecha_ref|date:"l j" }}</h2>
-                <p class="cifra">${{ ventas.total }}</p>
+            <article class="kpi {% if ventas.cambio is not None and not ventas.igual %}{% if ventas.sube %}acento-verde{% else %}acento-rojo{% endif %}{% endif %}">
+                <div class="kpi-cabecera">
+                    <span class="kpi-icono"><svg class="icono"><use href="#i-dinero"/></svg></span>
+                    <h2 class="kpi-titulo">Ventas del {{ fecha_ref|date:"l j" }}</h2>
+                    <button type="button" class="info" data-abrir="m-ventas" aria-label="Más sobre las ventas del día">i</button>
+                </div>
+                <p class="cifra" data-contar>${{ ventas.total }}</p>
                 {% if ventas.cambio is None %}
-                    <p class="detalle">Sin ventas el {{ ventas.fecha_anterior|date:"l j" }} para comparar</p>
+                    <span class="tendencia neutro">Sin datos el {{ ventas.fecha_anterior|date:"l j" }}</span>
                 {% elif ventas.igual %}
-                    <p class="detalle">Igual que el {{ ventas.fecha_anterior|date:"l j" }}</p>
+                    <span class="tendencia neutro">= Igual que el {{ ventas.fecha_anterior|date:"l j" }}</span>
                 {% elif ventas.sube %}
-                    <p class="detalle bien">↑ {{ ventas.cambio|floatformat:0 }} % más que el {{ ventas.fecha_anterior|date:"l j" }}</p>
+                    <span class="tendencia bien" data-tip="Comparado con el mismo día de la semana pasada ({{ ventas.fecha_anterior|date:'l j \d\e F' }}).">↑ {{ ventas.cambio|floatformat:0 }} % vs {{ ventas.fecha_anterior|date:"l j" }}</span>
                 {% else %}
-                    <p class="detalle mal">↓ {{ ventas.cambio|floatformat:0 }} % menos que el {{ ventas.fecha_anterior|date:"l j" }}</p>
+                    <span class="tendencia mal" data-tip="Comparado con el mismo día de la semana pasada ({{ ventas.fecha_anterior|date:'l j \d\e F' }}).">↓ {{ ventas.cambio|floatformat:0 }} % vs {{ ventas.fecha_anterior|date:"l j" }}</span>
                 {% endif %}
+                <a class="kpi-enlace" href="{% url 'dashboard:ventas' %}">Ver ventas →</a>
             </article>
             {% endif %}
 
-            {# Tarjeta 2: merma del mes. Aquí bajar es bueno, por eso los colores van al revés que en ventas. #}
-            <article class="tarjeta">
-                <h2>Merma de {{ fecha_ref|date:"F" }}</h2>
-                <p class="cifra">${{ merma.total }}</p>
-                <p class="ayuda">Lo que se perdió por vencimiento o daño</p>
+            {# Merma: aquí bajar es bueno, por eso los colores van al revés que en ventas. #}
+            <article class="kpi {% if merma.igual %}{% elif merma.bajo %}acento-verde{% else %}acento-rojo{% endif %}">
+                <div class="kpi-cabecera">
+                    <span class="kpi-icono"><svg class="icono"><use href="#i-mermas"/></svg></span>
+                    <h2 class="kpi-titulo">Merma de {{ fecha_ref|date:"F" }}</h2>
+                    <button type="button" class="info" data-abrir="m-merma" aria-label="Más sobre la merma">i</button>
+                </div>
+                <p class="cifra" data-contar>${{ merma.total }}</p>
                 {% if merma.igual %}
-                    <p class="detalle">Igual que en los mismos días de {{ merma.mes_anterior|date:"F" }}</p>
+                    <span class="tendencia neutro">= Igual que {{ merma.mes_anterior|date:"F" }}</span>
                 {% elif merma.bajo %}
-                    <p class="detalle bien">↓ ${{ merma.diferencia }} menos que en los mismos días de {{ merma.mes_anterior|date:"F" }}</p>
+                    <span class="tendencia bien" data-tip="Se compara con los mismos días de {{ merma.mes_anterior|date:'F' }}, para que sea justo aunque el mes no haya terminado.">↓ ${{ merma.diferencia }} menos que {{ merma.mes_anterior|date:"F" }}</span>
                 {% else %}
-                    <p class="detalle mal">↑ ${{ merma.diferencia }} más que en los mismos días de {{ merma.mes_anterior|date:"F" }}</p>
+                    <span class="tendencia mal" data-tip="Se compara con los mismos días de {{ merma.mes_anterior|date:'F' }}, para que sea justo aunque el mes no haya terminado.">↑ ${{ merma.diferencia }} más que {{ merma.mes_anterior|date:"F" }}</span>
                 {% endif %}
+                {% if puede_operar %}<a class="kpi-enlace" href="{% url 'dashboard:mermas' %}">Ver por qué se pierde →</a>{% endif %}
             </article>
 
-            {# Tarjeta 3: cuántos insumos importantes hay que comprar, con enlace a la página de Compras. #}
-            <article class="tarjeta">
-                <h2>Insumos por comprar</h2>
-                <p class="cifra">{{ compras.por_comprar }} de {{ compras.total }}</p>
+            {# Insumos por comprar, con barra de avance. #}
+            <article class="kpi acento-mostaza">
+                <div class="kpi-cabecera">
+                    <span class="kpi-icono"><svg class="icono"><use href="#i-compras"/></svg></span>
+                    <h2 class="kpi-titulo">Insumos por comprar</h2>
+                    <button type="button" class="info" data-abrir="m-compras" aria-label="Más sobre los insumos por comprar">i</button>
+                </div>
+                <p class="cifra"><span data-contar>{{ compras.por_comprar }}</span> <span class="de">de {{ compras.total }}</span></p>
+                <div class="progreso" data-tip="{{ compras.por_comprar }} de tus {{ compras.total }} insumos necesitan compra para los próximos {{ horizonte }} días."><div class="progreso-relleno" style="--ancho: {% widthratio compras.por_comprar compras.total|default:1 100 %}%"></div></div>
                 <p class="ayuda">Para los próximos {{ horizonte }} días</p>
-                <p class="detalle"><a href="{% url 'dashboard:sugerencias' %}">Ver qué comprar →</a></p>
+                {% if puede_operar %}<a class="kpi-enlace" href="{% url 'dashboard:sugerencias' %}">Ver qué comprar →</a>{% endif %}
             </article>
 
-            {# Tarjeta 4: cuánto se equivoca el pronóstico, comparado con una forma simple de estimar. #}
-            <article class="tarjeta">
-                <h2>Error del pronóstico</h2>
+            {# Error del pronóstico, con la meta marcada en la barra. #}
+            <article class="kpi {% if error %}{% if error.cumple %}acento-verde{% else %}acento-rojo{% endif %}{% else %}acento-azul{% endif %}">
+                <div class="kpi-cabecera">
+                    <span class="kpi-icono"><svg class="icono"><use href="#i-diana"/></svg></span>
+                    <h2 class="kpi-titulo">Error del pronóstico</h2>
+                    <button type="button" class="info" data-abrir="m-error" aria-label="Qué significa el error del pronóstico">i</button>
+                </div>
                 {% if error %}
-                    <p class="cifra">{{ error.error|floatformat:1 }} %</p>
-                    <p class="ayuda">Repetir la semana pasada fallaría {{ error.referencia|floatformat:1 }} %</p>
+                    <p class="cifra" data-contar>{{ error.error|floatformat:1 }} %</p>
+                    <div class="progreso" data-tip="La raya negra es la meta ({{ error.meta }} %). Mientras la barra quede a la izquierda, el pronóstico es confiable.">
+                        <div class="progreso-relleno" style="--ancho: {% widthratio error.error 40 100 %}%"></div>
+                        <span class="progreso-marca" style="--pos: {% widthratio error.meta 40 100 %}%"></span>
+                    </div>
                     {% if error.cumple %}
-                        <p class="detalle bien">✓ Dentro de la meta (menos de {{ error.meta }} %)</p>
+                        <span class="tendencia bien">✓ Dentro de la meta (menos de {{ error.meta }} %)</span>
                     {% else %}
-                        <p class="detalle mal">✗ Sobre la meta (menos de {{ error.meta }} %)</p>
+                        <span class="tendencia mal">✗ Sobre la meta (menos de {{ error.meta }} %)</span>
                     {% endif %}
+                    <p class="ayuda">Repetir la semana pasada fallaría <span class="dato-tip" data-tip="Es la forma simple de estimar: suponer que esta semana será igual a la anterior. SIGMA debe equivocarse menos que eso para valer la pena.">{{ error.referencia|floatformat:1 }} %</span></p>
                 {% else %}
                     <p class="ayuda">Aún no se ha evaluado el pronóstico</p>
                 {% endif %}
@@ -78,47 +127,173 @@
         </section>
 
         {# ---------- Avisos: insumos bajo el mínimo o que se acaban pronto ---------- #}
-        <section class="tarjeta" aria-labelledby="titulo-avisos">
-            <div class="fila-titulo">
-                <h2 id="titulo-avisos" class="titulo-seccion">Requieren atención</h2>
-                <a href="{% url 'dashboard:sugerencias' %}">Ir a Compras →</a>
+        <section class="panel" id="avisos" aria-labelledby="titulo-avisos">
+            <div class="panel-cabecera">
+                <h2 id="titulo-avisos" class="panel-titulo"><svg class="icono"><use href="#i-alerta"/></svg>Requieren atención</h2>
+                {% if puede_operar %}<a href="{% url 'dashboard:sugerencias' %}">Ir a Compras →</a>{% endif %}
             </div>
             {% if alertas %}
                 <ul class="avisos">
                     {% for a in alertas %}
-                        <li class="aviso">
-                            {# La etiqueta dice el nivel con palabras: no depende solo del color. #}
-                            <span class="etiqueta {{ a.nivel }}">{% if a.nivel == 'urgente' %}Urgente{% else %}Atención{% endif %}</span>
+                        <li class="aviso {{ a.nivel }}">
+                            <span class="aviso-icono"><svg class="icono"><use href="#{% if a.nivel == 'urgente' %}i-alerta{% else %}i-reloj{% endif %}"/></svg></span>
                             <div class="aviso-texto">
                                 {# El nombre abre el detalle de ese insumo en la página de Compras. #}
                                 <strong><a href="{% url 'dashboard:sugerencias' %}?insumo={{ a.insumo_id }}#detalle">{{ a.nombre }}</a></strong>
                                 <span>{{ a.mensaje }}</span>
                             </div>
-                            <div class="aviso-numeros">
+                            <div class="aviso-numeros" data-tip-ref="tip-aviso-{{ forloop.counter }}">
                                 <span>Tienes {{ a.stock|floatformat:1 }} {{ a.unidad }} · mínimo {{ a.minimo|floatformat:1 }} {{ a.unidad }}</span>
-                                <strong>Comprar {{ a.comprar|floatformat:1 }} {{ a.unidad }}</strong>
+                                <strong class="dato-tip">Comprar {{ a.comprar|floatformat:1 }} {{ a.unidad }}</strong>
                             </div>
+                            {# La etiqueta dice el nivel con palabras: no depende solo del color. #}
+                            <span class="etiqueta {{ a.nivel }}">{% if a.nivel == 'urgente' %}Urgente{% else %}Atención{% endif %}</span>
+                            <template id="tip-aviso-{{ forloop.counter }}">
+                                <span class="tip-titulo">{{ a.nombre }}</span>
+                                <span class="tip-filas">
+                                    <span>En bodega</span><span>{{ a.stock|floatformat:1 }} {{ a.unidad }}</span>
+                                    <span>Mínimo recomendado</span><span>{{ a.minimo|floatformat:1 }} {{ a.unidad }}</span>
+                                    <span>Alcanza para</span><span>{% if a.dias == 0 %}menos de 1 día{% else %}{{ a.dias }} día{{ a.dias|pluralize }}{% endif %}</span>
+                                    <span class="tip-total">Sugerido comprar</span><span class="tip-total">{{ a.comprar|floatformat:1 }} {{ a.unidad }}</span>
+                                </span>
+                                <span class="tip-accion">{% if a.nivel == 'urgente' %}Cómpralo hoy para no quedarte sin stock.{% else %}Inclúyelo en la próxima compra.{% endif %}</span>
+                            </template>
                         </li>
                     {% endfor %}
                 </ul>
             {% else %}
-                <p class="bien">✓ Todo en orden: ningún insumo requiere atención.</p>
+                <p class="todo-bien"><svg class="icono"><use href="#i-check"/></svg>Todo en orden: ningún insumo requiere atención.</p>
             {% endif %}
         </section>
 
         {# ---------- Estado de los datos: para saber si la información está al día ---------- #}
         <footer class="estado-datos">
-            <strong>Estado de los datos:</strong>
-            {% if ultimo_etl %}
-                última actualización el {{ ultimo_etl.inicio|date:"j \d\e F, H:i" }},
-                {% if ultimo_etl.estado == 'OK' %}sin problemas{% else %}<span class="mal">con problemas</span>{% endif %}
-            {% else %}
-                sin actualizaciones registradas
-            {% endif %}
+            <span class="dato-tip" data-tip-titulo="Actualización de datos" data-tip="Cada noche SIGMA copia las ventas, compras y mermas desde Odoo. Si dice «con problemas», los números pueden estar atrasados: avisa a quien administra el sistema.">
+                {% if ultimo_etl %}
+                    <span class="punto {% if ultimo_etl.estado != 'OK' %}mal{% endif %}"></span>Última actualización el {{ ultimo_etl.inicio|date:"j \d\e F, H:i" }},
+                    {% if ultimo_etl.estado == 'OK' %}sin problemas{% else %}<strong class="mal">con problemas</strong>{% endif %}
+                {% else %}
+                    <span class="punto gris"></span>Sin actualizaciones registradas
+                {% endif %}
+            </span>
             {% if ultima_proyeccion %}
-                · última proyección el {{ ultima_proyeccion|date:"j \d\e F, H:i" }}
+                <span class="dato-tip" data-tip-titulo="Proyección" data-tip="Es el cálculo de cuánto se va a gastar de cada insumo en los próximos días. Con eso se arma la lista de Compras.">
+                    <span class="punto"></span>Última proyección el {{ ultima_proyeccion|date:"j \d\e F, H:i" }}
+                </span>
             {% endif %}
         </footer>
+
+        {# =================== Ventanas con explicaciones =================== #}
+        {% if puede_admin %}
+        <dialog class="modal" id="m-ventas" aria-labelledby="t-m-ventas">
+            <div class="modal-cabecera">
+                <span class="kpi-icono"><svg class="icono"><use href="#i-dinero"/></svg></span>
+                <h2 id="t-m-ventas">Venta del día<span class="sub">{{ fecha_ref|date:"l j \d\e F" }}</span></h2>
+                <button type="button" class="boton boton-icono boton-fantasma cerrar" data-cerrar aria-label="Cerrar"><svg class="icono"><use href="#i-cerrar"/></svg></button>
+            </div>
+            <div class="modal-cuerpo">
+                <p>Es todo lo que se vendió en el último día con datos: <strong>${{ ventas.total }}</strong>.</p>
+                <div class="caja-clave">
+                    <strong>¿Con qué se compara?</strong><br>
+                    Con el <strong>mismo día de la semana anterior</strong> ({{ ventas.fecha_anterior|date:"l j \d\e F" }}). Así se compara un viernes con otro viernes, porque no se vende igual un lunes que un sábado.
+                </div>
+                <div class="caja-clave consejo">
+                    <strong>¿Qué hago con esto?</strong>
+                    <ul>
+                        <li>Si sube varias semanas seguidas, revisa que las compras acompañen ese aumento.</li>
+                        <li>Si baja, mira en <a href="{% url 'dashboard:ventas' %}">Ventas</a> qué productos y qué horarios cayeron.</li>
+                    </ul>
+                </div>
+            </div>
+        </dialog>
+        {% endif %}
+
+        <dialog class="modal" id="m-merma" aria-labelledby="t-m-merma">
+            <div class="modal-cabecera">
+                <span class="kpi-icono"><svg class="icono"><use href="#i-mermas"/></svg></span>
+                <h2 id="t-m-merma">Merma del mes<span class="sub">Lo que se botó en {{ fecha_ref|date:"F" }}</span></h2>
+                <button type="button" class="boton boton-icono boton-fantasma cerrar" data-cerrar aria-label="Cerrar"><svg class="icono"><use href="#i-cerrar"/></svg></button>
+            </div>
+            <div class="modal-cuerpo">
+                <p>La <strong>merma</strong> es la plata que se pierde en insumos que se vencen, se echan a perder o se dañan. Este mes van <strong>${{ merma.total }}</strong>.</p>
+                <div class="caja-clave">
+                    <strong>¿Cómo se compara?</strong><br>
+                    Con los <strong>mismos días</strong> de {{ merma.mes_anterior|date:"F" }}. Si hoy es día {{ fecha_ref|date:"j" }}, se compara del 1 al {{ fecha_ref|date:"j" }} de ambos meses.
+                    En la merma, <strong>bajar es una buena noticia</strong>: por eso la flecha hacia abajo sale en verde.
+                </div>
+                <div class="caja-clave consejo">
+                    <strong>¿Qué hago con esto?</strong>
+                    <ul>
+                        <li>Revisa en <a href="{% url 'dashboard:mermas' %}">Mermas</a> qué insumos se pierden más.</li>
+                        <li>Si un perecible se vence seguido, compra menos cantidad pero más veces.</li>
+                        <li>Registra siempre el motivo en Odoo (Inventario → Desechar) para saber qué corregir.</li>
+                    </ul>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog class="modal" id="m-compras" aria-labelledby="t-m-compras">
+            <div class="modal-cabecera">
+                <span class="kpi-icono"><svg class="icono"><use href="#i-compras"/></svg></span>
+                <h2 id="t-m-compras">Insumos por comprar<span class="sub">Próximos {{ horizonte }} días</span></h2>
+                <button type="button" class="boton boton-icono boton-fantasma cerrar" data-cerrar aria-label="Cerrar"><svg class="icono"><use href="#i-cerrar"/></svg></button>
+            </div>
+            <div class="modal-cuerpo">
+                <p>De tus <strong>{{ compras.total }}</strong> insumos, <strong>{{ compras.por_comprar }}</strong> necesitan compra para cubrir los próximos {{ horizonte }} días. Los que ya marcaste como comprados no se cuentan.</p>
+                <div class="caja-clave">
+                    <strong>¿Cómo se calcula cuánto comprar?</strong>
+                    <p class="formula" style="margin-top:8px"><span>Lo que vas a gastar</span><b>+</b><span>Stock mínimo</span><b>−</b><span>Lo que hay en bodega</span></p>
+                </div>
+                <div class="caja-clave consejo">
+                    <strong>¿Qué hago con esto?</strong>
+                    <ul>
+                        <li>Entra a <a href="{% url 'dashboard:sugerencias' %}">Compras</a>, revisa la lista y descárgala en Excel para el proveedor.</li>
+                        <li>Si compras algo, márcalo como comprado para que deje de aparecer aquí.</li>
+                    </ul>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog class="modal" id="m-error" aria-labelledby="t-m-error">
+            <div class="modal-cabecera">
+                <span class="kpi-icono"><svg class="icono"><use href="#i-diana"/></svg></span>
+                <h2 id="t-m-error">¿Qué tan bien adivina SIGMA?<span class="sub">Error del pronóstico</span></h2>
+                <button type="button" class="boton boton-icono boton-fantasma cerrar" data-cerrar aria-label="Cerrar"><svg class="icono"><use href="#i-cerrar"/></svg></button>
+            </div>
+            <div class="modal-cuerpo">
+                {% if error %}
+                    <p>En pruebas con semanas pasadas, SIGMA se equivocó en promedio un <strong>{{ error.error|floatformat:1 }} %</strong> al predecir cuánto se gasta de cada insumo.</p>
+                    <div class="caja-clave">
+                        <strong>Ejemplo:</strong> si un día se usan 100 panes, SIGMA habría dicho unos {{ error.error|floatformat:0 }} panes más o menos de esos 100.
+                        Mientras más bajo, mejor.
+                    </div>
+                    <div class="caja-clave">
+                        <strong>Para comparar:</strong> si solo repitieras lo de la semana pasada, te equivocarías un <strong>{{ error.referencia|floatformat:1 }} %</strong>.
+                        {% if error.error < error.referencia %}SIGMA lo hace mejor.{% else %}Por ahora SIGMA no le gana a ese método simple.{% endif %}
+                        La meta es quedar bajo el <strong>{{ error.meta }} %</strong>.
+                    </div>
+                    <div class="caja-clave consejo">
+                        <strong>¿Qué hago con esto?</strong>
+                        <ul>
+                            <li>Si está <strong>dentro de la meta</strong>, puedes confiar en las sugerencias con confianza «Alta».</li>
+                            <li>Si está <strong>sobre la meta</strong>, revisa las cantidades antes de comprar.</li>
+                        </ul>
+                    </div>
+                {% else %}
+                    <p>Todavía no se ha medido qué tan bien predice SIGMA. Se mide comparando lo que predijo con lo que realmente se gastó en semanas pasadas.</p>
+                {% endif %}
+            </div>
+        </dialog>
     {% endif %}
 
+{% endblock %}
+
+{% block ayuda_pagina %}
+    <p>Esta es la <strong>foto del día</strong> de tu local.</p>
+    <ul>
+        <li><strong>Franja de color:</strong> lo más urgente en una frase.</li>
+        <li><strong>Tarjetas:</strong> las cifras clave. El botón <span class="info" aria-hidden="true">i</span> explica cada una y qué hacer.</li>
+        <li><strong>Requieren atención:</strong> insumos que se acaban pronto. Pasa el cursor sobre «Comprar…» para ver el detalle, o haz clic en el nombre.</li>
+        <li><strong>Colores:</strong> verde es buena noticia, rojo es mala noticia, mostaza es «revisar pronto».</li>
+    </ul>
 {% endblock %}

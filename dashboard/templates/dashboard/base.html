@@ -1,6 +1,10 @@
 {% comment %}
-  Plantilla base: el marco común de las páginas (encabezado, menú y estilos).
-  Las demás páginas la reutilizan con {% extends %} y solo rellenan los "block".
+  Plantilla base (rediseño): menú lateral con íconos, barra superior con ayuda,
+  avisos flotantes y los íconos SVG que usan todas las páginas.
+  Las demás páginas la reutilizan con {% extends %} y rellenan los "block":
+    contenido     -> el cuerpo de la página
+    ayuda_pagina  -> el texto de la ventana "¿Cómo leer esta página?"
+    scripts       -> gráficos (cada <script> lleva el nonce de la política de seguridad)
   El menú muestra solo lo que el rol del usuario puede ver (dashboard/roles.py).
 {% endcomment %}
 {% load static %}
@@ -15,45 +19,146 @@
 </head>
 <body>
 
-    <header class="encabezado">
-        <a class="marca" href="{% url 'dashboard:inicio' %}"><img src="{% static 'dashboard/logo/sigma-logo-claro.svg' %}" alt="SIGMA" width="130" height="33"></a>
-        {% if user.is_authenticated %}
-            <nav class="menu" aria-label="Menú principal">
-                {% with actual=request.resolver_match.url_name %}
-                    <a href="{% url 'dashboard:inicio' %}" {% if actual == 'inicio' %}aria-current="page"{% endif %}>Inicio</a>
-                    {% if puede_operar %}
-                        <a href="{% url 'dashboard:sugerencias' %}" {% if actual == 'sugerencias' %}aria-current="page"{% endif %}>Compras</a>
-                        <a href="{% url 'dashboard:inventario' %}" {% if actual == 'inventario' %}aria-current="page"{% endif %}>Inventario</a>
-                        <a href="{% url 'dashboard:mermas' %}" {% if actual == 'mermas' %}aria-current="page"{% endif %}>Mermas</a>
-                    {% endif %}
-                    {% if puede_admin %}
-                        <a href="{% url 'dashboard:ventas' %}" {% if actual == 'ventas' %}aria-current="page"{% endif %}>Ventas</a>
-                        <a href="{% url 'dashboard:bitacora' %}" {% if actual == 'bitacora' %}aria-current="page"{% endif %}>Bitácora</a>
-                    {% endif %}
-                {% endwith %}
-            </nav>
-            <div class="cuenta">
-                <span class="cuenta-nombre">{{ user.get_full_name|default:user.get_username }}<span class="cuenta-rol">{{ rol_usuario }}</span></span>
-                {% if user.is_staff %}<a href="{% url 'admin:index' %}">Usuarios</a>{% endif %}
-                <a href="{% url 'cambiar_clave' %}">Contraseña</a>
+{# ---------- Íconos: se dibujan una vez y se reutilizan con <use href="#i-..."> ---------- #}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></symbol>
+    <symbol id="i-compras" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2.5 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21.5 7H6.2"/></symbol>
+    <symbol id="i-inventario" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></symbol>
+    <symbol id="i-mermas" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-ventas" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
+    <symbol id="i-bajar" viewBox="0 0 24 24"><path d="m3 7 6 6 4-4 8 8"/><path d="M15 17h6v-6"/></symbol>
+    <symbol id="i-bitacora" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4"/><path d="M9 10h6M9 14h6M9 18h4"/></symbol>
+    <symbol id="i-usuarios" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2 .6 3.5 2.6 3.5 6"/></symbol>
+    <symbol id="i-llave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/></symbol>
+    <symbol id="i-salir" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-ayuda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
+    <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-diana" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-dinero" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/></symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+    <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-descargar" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></symbol>
+    <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-grafico" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-hoja" viewBox="0 0 24 24"><path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15"/><path d="m5 19 8-8"/></symbol>
+    <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-idea" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2v.1h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-tarjeta" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></symbol>
+    <symbol id="i-flecha" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-caja" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M9 12h6"/></symbol>
+    <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+</svg>
+
+{% block cuerpo %}
+<div class="{% if user.is_authenticated %}app{% endif %}">
+
+    {% if user.is_authenticated %}
+    {# ---------- Menú lateral ---------- #}
+    <aside class="lateral" id="menu-lateral" aria-label="Menú principal">
+        <a class="marca" href="{% url 'dashboard:inicio' %}"><img src="{% static 'dashboard/logo/sigma-logo-claro.svg' %}" alt="SIGMA, inicio" width="140" height="36"></a>
+
+        <nav class="menu">
+            {% with actual=request.resolver_match.url_name %}
+                <p class="menu-titulo">Día a día</p>
+                <a href="{% url 'dashboard:inicio' %}" {% if actual == 'inicio' %}aria-current="page"{% endif %}><svg class="icono"><use href="#i-inicio"/></svg>Inicio</a>
+                {% if puede_operar %}
+                    <a href="{% url 'dashboard:sugerencias' %}" {% if actual == 'sugerencias' %}aria-current="page"{% endif %}><svg class="icono"><use href="#i-compras"/></svg>Compras</a>
+                    <a href="{% url 'dashboard:inventario' %}" {% if actual == 'inventario' %}aria-current="page"{% endif %}><svg class="icono"><use href="#i-inventario"/></svg>Inventario</a>
+                    <a href="{% url 'dashboard:mermas' %}" {% if actual == 'mermas' %}aria-current="page"{% endif %}><svg class="icono"><use href="#i-mermas"/></svg>Mermas</a>
+                {% endif %}
+                {% if puede_admin %}
+                    <p class="menu-titulo">Negocio</p>
+                    <a href="{% url 'dashboard:ventas' %}" {% if actual == 'ventas' %}aria-current="page"{% endif %}><svg class="icono"><use href="#i-ventas"/></svg>Ventas</a>
+                    <a href="{% url 'dashboard:bitacora' %}" {% if actual == 'bitacora' %}aria-current="page"{% endif %}><svg class="icono"><use href="#i-bitacora"/></svg>Bitácora</a>
+                {% endif %}
+            {% endwith %}
+        </nav>
+
+        <div class="lateral-pie">
+            <div class="tarjeta-usuario">
+                <span class="avatar" aria-hidden="true">{{ user.get_full_name|default:user.get_username|first }}</span>
+                <span><span class="nombre">{{ user.get_full_name|default:user.get_username }}</span><span class="rol">{{ rol_usuario }}</span></span>
+            </div>
+            <div class="lateral-acciones">
+                {% if user.is_staff %}<a href="{% url 'admin:index' %}"><svg class="icono icono-chico"><use href="#i-usuarios"/></svg>Usuarios e insumos</a>{% endif %}
+                <a href="{% url 'cambiar_clave' %}"><svg class="icono icono-chico"><use href="#i-llave"/></svg>Cambiar contraseña</a>
                 {# Cerrar sesión va por POST con token CSRF: un enlace de otro sitio no puede cerrarla. #}
                 <form method="post" action="{% url 'logout' %}">
                     {% csrf_token %}
-                    <button type="submit" class="boton-salir">Salir</button>
+                    <button type="submit"><svg class="icono icono-chico"><use href="#i-salir"/></svg>Salir</button>
                 </form>
             </div>
+        </div>
+    </aside>
+    {% endif %}
+
+    <div class="trabajo">
+        {% if user.is_authenticated %}
+        {# ---------- Barra superior ---------- #}
+        <header class="barra-superior">
+            <button type="button" class="boton boton-icono boton-menu" aria-controls="menu-lateral" aria-expanded="false" aria-label="Abrir menú"><svg class="icono"><use href="#i-menu"/></svg></button>
+            <span class="chip-fecha" data-tip="Fecha de hoy en este computador. Cada página indica además hasta qué día llegan sus datos.">
+                <svg class="icono icono-chico"><use href="#i-calendario"/></svg>
+                <span class="texto-largo">Hoy,&nbsp;</span>{% now "l j \d\e F" %}
+            </span>
+            <div class="derecha">
+                <button type="button" class="boton boton-fantasma" data-abrir="ayuda-pagina"><svg class="icono"><use href="#i-ayuda"/></svg><span>¿Cómo leer esta página?</span></button>
+            </div>
+        </header>
         {% endif %}
-    </header>
 
-    <main class="contenido">
+        <main class="contenido">
+            {% block contenido %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+{# ---------- Ventana de ayuda de cada página ---------- #}
+{% if user.is_authenticated %}
+<dialog class="modal" id="ayuda-pagina" aria-labelledby="titulo-ayuda">
+    <div class="modal-cabecera">
+        <span class="kpi-icono"><svg class="icono"><use href="#i-ayuda"/></svg></span>
+        <h2 id="titulo-ayuda">¿Cómo leer esta página?</h2>
+        <button type="button" class="boton boton-icono boton-fantasma cerrar" data-cerrar aria-label="Cerrar"><svg class="icono"><use href="#i-cerrar"/></svg></button>
+    </div>
+    <div class="modal-cuerpo">
+        {% block ayuda_pagina %}
+            <p>SIGMA te dice <strong>qué comprar y por qué</strong>, usando las ventas registradas en Odoo.</p>
+            <ul>
+                <li><strong>Inicio:</strong> lo importante del día en un vistazo.</li>
+                <li><strong>Compras:</strong> cuánto comprar de cada insumo.</li>
+                <li><strong>Inventario:</strong> cuánto hay y para cuántos días alcanza.</li>
+                <li><strong>Mermas:</strong> cuánto se bota y por qué.</li>
+            </ul>
+        {% endblock %}
+        <div class="caja-clave consejo">
+            <strong>Tip:</strong> los datos con <span class="dato-tip">subrayado de puntos</span> y los botones <span class="info" aria-hidden="true">i</span> muestran más detalle al pasar el cursor o al hacer clic.
+        </div>
+    </div>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{# ---------- Avisos flotantes (después de guardar algo) ---------- #}
+{% if messages %}
+    <div class="avisos-flotantes" role="status" aria-live="polite">
         {% for mensaje in messages %}
-            <p class="mensaje {{ mensaje.tags }}" role="status">{{ mensaje }}</p>
+            <div class="toast {{ mensaje.tags }}">
+                <svg class="icono"><use href="#{% if mensaje.tags == 'error' %}i-alerta{% else %}i-check{% endif %}"/></svg>
+                <p>{{ mensaje }}</p>
+                <button type="button" aria-label="Cerrar aviso">×</button>
+            </div>
         {% endfor %}
-        {% block contenido %}{% endblock %}
-    </main>
+    </div>
+{% endif %}
 
-    {# Las páginas con gráficos agregan aquí su código. Cada <script> lleva el nonce de la política de seguridad. #}
-    {% block scripts %}{% endblock %}
+<script nonce="{{ request.csp_nonce }}" src="{% static 'dashboard/sigma.js' %}"></script>
+{# Las páginas con gráficos agregan aquí su código. #}
+{% block scripts %}{% endblock %}
 
 </body>
 </html>

@@ -1,33 +1,55 @@
 {% extends 'dashboard/base.html' %}
-{% comment %}Página para iniciar sesión. La vista está en dashboard/cuentas.py (con bloqueo por intentos fallidos).{% endcomment %}
+{% load static %}
+{% comment %}Página para iniciar sesión (rediseño: pantalla dividida con la marca). La vista está en dashboard/cuentas.py (con bloqueo por intentos fallidos).{% endcomment %}
 
 {% block titulo %}Ingresar{% endblock %}
 
-{% block contenido %}
-    <section class="tarjeta caja-ingreso" aria-labelledby="titulo-ingreso">
-        <h1 id="titulo-ingreso">Ingresar</h1>
-        <p class="subtitulo">Qué comprar y por qué.</p>
-
-        {% if bloqueado %}
-            <p class="mensaje error" role="alert">{{ bloqueado }}</p>
-        {% elif form.non_field_errors %}
-            <p class="mensaje error" role="alert">Usuario o contraseña incorrectos.</p>
-        {% endif %}
-
-        <form method="post" novalidate>
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ next }}">
-            <div class="campo">
-                <label for="id_username">Usuario</label>
-                <input type="text" name="username" id="id_username" value="{{ form.username.value|default:'' }}"
-                       autocomplete="username" autocapitalize="none" maxlength="150" required autofocus>
-            </div>
-            <div class="campo">
-                <label for="id_password">Contraseña</label>
-                <input type="password" name="password" id="id_password" autocomplete="current-password" required>
-            </div>
-            <button type="submit" class="boton boton-principal boton-ancho">Ingresar</button>
-        </form>
-        <p class="ayuda nota-tabla">¿Olvidaste tu contraseña? Pídele al administrador del local que te asigne una nueva.</p>
+{% block cuerpo %}
+<div class="ingreso">
+    <section class="ingreso-marca" aria-label="SIGMA">
+        <img src="{% static 'dashboard/logo/sigma-logo-claro.svg' %}" alt="SIGMA" width="170" height="43">
+        <div>
+            <h2>Qué comprar y por qué.</h2>
+            <p>Predicción de compras para tu local, con las ventas que ya registras en Odoo.</p>
+            <ul class="ingreso-puntos">
+                <li><span class="kpi-icono"><svg class="icono"><use href="#i-compras"/></svg></span>Lista de compras sugerida</li>
+                <li><span class="kpi-icono"><svg class="icono"><use href="#i-mermas"/></svg></span>Menos merma: compra lo necesario</li>
+                <li><span class="kpi-icono"><svg class="icono"><use href="#i-ventas"/></svg></span>Ventas de un vistazo</li>
+            </ul>
+        </div>
+       
     </section>
+
+    <main class="ingreso-formulario">
+        <section class="caja-ingreso" aria-labelledby="titulo-ingreso">
+            <h1 id="titulo-ingreso">Ingresar</h1>
+            <p class="subtitulo" style="margin-bottom:22px">Usa el usuario que te entregó el administrador del local.</p>
+
+            {% if bloqueado %}
+                <p class="mensaje error" role="alert">{{ bloqueado }}</p>
+            {% elif form.non_field_errors %}
+                <p class="mensaje error" role="alert">Usuario o contraseña incorrectos.</p>
+            {% endif %}
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+                <div class="campo">
+                    <label for="id_username">Usuario</label>
+                    <input type="text" name="username" id="id_username" value="{{ form.username.value|default:'' }}"
+                           autocomplete="username" autocapitalize="none" maxlength="150" required autofocus>
+                </div>
+                <div class="campo">
+                    <label for="id_password">Contraseña</label>
+                    <div class="campo-clave">
+                        <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+                        <button type="button" class="boton boton-icono boton-fantasma ver-clave" aria-label="Mostrar contraseña" aria-pressed="false"><svg class="icono icono-chico"><use href="#i-ojo"/></svg></button>
+                    </div>
+                </div>
+                <button type="submit" class="boton boton-principal boton-ancho">Ingresar</button>
+            </form>
+            <p class="panel-nota">¿Olvidaste tu contraseña? Pídele al administrador del local que te asigne una nueva.</p>
+        </section>
+    </main>
+</div>
 {% endblock %}

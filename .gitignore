@@ -4,3 +4,6 @@ __pycache__/
 *.pyc
 logs/
 staticfiles/
+
+# Base de demostración del rediseño (datos inventados)
+demo_rediseno.sqlite3
