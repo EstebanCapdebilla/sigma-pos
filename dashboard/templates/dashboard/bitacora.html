@@ -1,36 +1,73 @@
 {% extends 'dashboard/base.html' %}
-{% comment %}Bitácora: quién hizo cada acción. Solo la ve el Administrador. Datos: bitacora() en views.py.{% endcomment %}
+{% comment %}Bitácora (rediseño): quién hizo cada acción, con ícono por tipo y buscador. Solo la ve el Administrador. Datos: bitacora() en views.py.{% endcomment %}
 
 {% block titulo %}Bitácora{% endblock %}
 
 {% block contenido %}
-    <h1>Bitácora</h1>
-    <p class="subtitulo">Quién hizo qué y cuándo. No se puede editar ni borrar.</p>
+    <div class="encabezado-pagina">
+        <div>
+            <h1>Bitácora</h1>
+            <p class="subtitulo">Quién hizo qué y cuándo. <span class="dato-tip" data-tip="Ningún usuario, ni siquiera el administrador, puede editar o borrar estos registros desde SIGMA. Así sirven como respaldo si hay dudas sobre un cambio.">No se puede editar ni borrar.</span></p>
+        </div>
+    </div>
 
-    <section class="tarjeta">
+    <section class="panel" data-tabla>
         {% if pagina.object_list %}
-            <table class="tabla-simple">
+            <div class="panel-cabecera">
+                <h2 class="panel-titulo"><svg class="icono"><use href="#i-escudo"/></svg>Registro de acciones</h2>
+                <div class="herramientas">
+                    <label class="buscador"><span class="solo-lectores">Buscar en la bitácora</span>
+                        <svg class="icono"><use href="#i-buscar"/></svg>
+                        <input type="search" placeholder="Buscar usuario, acción o insumo…" data-buscar>
+                    </label>
+                    <div class="segmentado" role="group" aria-label="Filtrar por tipo">
+                        <button type="button" data-filtro="todos" aria-pressed="true">Todo</button>
+                        <button type="button" data-filtro="compras" aria-pressed="false">Compras</button>
+                        <button type="button" data-filtro="sesion" aria-pressed="false">Sesiones</button>
+                    </div>
+                </div>
+            </div>
+            <div class="tabla-envoltura">
+            <table class="tabla">
                 <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead>
                 <tbody>
                     {% for r in pagina %}
-                        <tr>
-                            <td>{{ r.fecha_hora|date:"d-m-Y H:i" }}</td>
-                            <td>{{ r.nombre_usuario|default:"—" }}</td>
-                            <td>{{ r.accion_texto }}</td>
-                            <td>{{ r.detalle }}</td>
+                        <tr data-estado="{% if r.accion|slice:':7' == 'compra_' or r.accion == 'lista_descargada' %}compras{% else %}sesion{% endif %}">
+                            <td data-label="Fecha y hora"><span data-tip="{{ r.fecha_hora|date:'l j \d\e F \d\e Y, H:i:s' }}">{{ r.fecha_hora|date:"d-m-Y H:i" }}</span></td>
+                            <td data-label="Usuario">
+                                <span class="nombre-insumo"><span class="inicial" aria-hidden="true">{{ r.nombre_usuario|default:"?"|first|upper }}</span>{{ r.nombre_usuario|default:"—" }}</span>
+                            </td>
+                            <td data-label="Acción">
+                                <span class="accion-bitacora {% if r.accion == 'login_bloqueado' %}acento-rojo{% elif r.accion|slice:':7' == 'compra_' %}acento-mostaza{% elif r.accion == 'lista_descargada' %}acento-verde{% else %}acento-azul{% endif %}">
+                                    <span class="kpi-icono"><svg class="icono icono-chico"><use href="#{% if r.accion == 'login_bloqueado' %}i-alerta{% elif r.accion|slice:':7' == 'compra_' %}i-compras{% elif r.accion == 'lista_descargada' %}i-descargar{% elif r.accion == 'clave_cambiada' %}i-llave{% else %}i-salir{% endif %}"/></svg></span>
+                                    {{ r.accion_texto }}
+                                </span>
+                            </td>
+                            <td data-label="Detalle">{{ r.detalle|default:"—" }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
+            <p class="sin-resultados" hidden>No hay registros que coincidan en esta página.</p>
             {% if pagina.has_other_pages %}
                 <nav class="paginacion" aria-label="Páginas de la bitácora">
-                    {% if pagina.has_previous %}<a href="?pagina={{ pagina.previous_page_number }}">← Más recientes</a>{% endif %}
-                    <span class="ayuda">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
-                    {% if pagina.has_next %}<a href="?pagina={{ pagina.next_page_number }}">Más antiguas →</a>{% endif %}
+                    {% if pagina.has_previous %}<a class="boton" href="?pagina={{ pagina.previous_page_number }}">← Más recientes</a>{% endif %}
+                    <span class="leyenda-texto">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+                    {% if pagina.has_next %}<a class="boton" href="?pagina={{ pagina.next_page_number }}">Más antiguas →</a>{% endif %}
                 </nav>
             {% endif %}
         {% else %}
-            <p>Todavía no hay acciones registradas.</p>
+            <div class="vacio"><svg class="icono"><use href="#i-bitacora"/></svg><p>Todavía no hay acciones registradas.</p></div>
         {% endif %}
     </section>
+{% endblock %}
+
+{% block ayuda_pagina %}
+    <p>La bitácora guarda <strong>cada acción importante</strong>: inicios de sesión, compras ajustadas o marcadas y descargas de la lista.</p>
+    <ul>
+        <li><strong>Rojo:</strong> un inicio de sesión bloqueado por muchos intentos fallidos. Si no fuiste tú, cambia la contraseña.</li>
+        <li><strong>Mostaza:</strong> cambios en las compras.</li>
+        <li><strong>Buscador:</strong> filtra los registros de la página que estás viendo.</li>
+    </ul>
 {% endblock %}

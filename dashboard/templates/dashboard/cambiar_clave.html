@@ -3,19 +3,31 @@
 {% block titulo %}Cambiar contraseña{% endblock %}
 
 {% block contenido %}
-    <section class="tarjeta caja-ingreso" aria-labelledby="titulo-clave">
-        <h1 id="titulo-clave">Cambiar contraseña</h1>
-        <p class="subtitulo">Usa al menos 10 caracteres y que no sea solo números.</p>
-        <form method="post" novalidate>
-            {% csrf_token %}
-            {% for campo in form %}
-                <div class="campo">
-                    <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
-                    {{ campo }}
-                    {% for error in campo.errors %}<p class="error-campo">{{ error }}</p>{% endfor %}
-                </div>
-            {% endfor %}
-            <button type="submit" class="boton boton-principal boton-ancho">Guardar contraseña</button>
-        </form>
-    </section>
+    <div class="formulario-sencillo">
+        <section class="panel caja-ingreso" aria-labelledby="titulo-clave">
+            <span class="kpi-icono" style="margin-bottom:12px"><svg class="icono"><use href="#i-llave"/></svg></span>
+            <h1 id="titulo-clave">Cambiar contraseña</h1>
+            <p class="subtitulo" style="margin-bottom:20px">Usa al menos 10 caracteres y que no sea solo números.</p>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {% for campo in form %}
+                    <div class="campo">
+                        <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                        {{ campo }}
+                        {% for error in campo.errors %}<p class="error-campo">{{ error }}</p>{% endfor %}
+                    </div>
+                {% endfor %}
+                <button type="submit" class="boton boton-principal boton-ancho">Guardar contraseña</button>
+            </form>
+        </section>
+    </div>
+{% endblock %}
+
+{% block ayuda_pagina %}
+    <p>Elige una contraseña <strong>larga y fácil de recordar para ti</strong>, por ejemplo tres palabras juntas.</p>
+    <ul>
+        <li>Al menos 10 caracteres.</li>
+        <li>No uses solo números ni tu nombre de usuario.</li>
+        <li>No la compartas: cada persona debe tener su propio usuario, así la bitácora sabe quién hizo cada cambio.</li>
+    </ul>
 {% endblock %}

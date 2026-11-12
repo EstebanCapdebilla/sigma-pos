@@ -3,10 +3,15 @@
 {% block titulo %}{{ titulo }}{% endblock %}
 
 {% block contenido %}
-    <section class="tarjeta caja-ingreso">
-        <p class="ayuda">Error {{ codigo }}</p>
-        <h1>{{ titulo }}</h1>
-        <p>{{ texto }}</p>
-        <p><a href="{% url 'dashboard:inicio' %}">Volver al inicio</a></p>
-    </section>
+    <div class="formulario-sencillo">
+        <section class="panel caja-ingreso">
+            <div class="vacio">
+                <svg class="icono"><use href="#i-alerta"/></svg>
+                <p class="leyenda-texto">Error {{ codigo }}</p>
+                <h1>{{ titulo }}</h1>
+                <p>{{ texto }}</p>
+                <a class="boton boton-principal" href="{% url 'dashboard:inicio' %}">Volver al inicio</a>
+            </div>
+        </section>
+    </div>
 {% endblock %}

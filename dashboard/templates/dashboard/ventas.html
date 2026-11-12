@@ -1,25 +1,29 @@
 {% extends 'dashboard/base.html' %}
 {% comment %}
-  Página de Ventas: cifras del periodo, venta diaria, horarios, productos y formas de pago.
-  Los datos llegan desde la función ventas() de dashboard/views.py.
+  Página de Ventas (rediseño): cifras del periodo, hallazgos automáticos (mejor día, hora punta,
+  categoría estrella), venta diaria, horarios, productos y formas de pago.
+  Datos: ventas() en dashboard/views.py (sin cambios).
 {% endcomment %}
 
 {% block titulo %}Ventas{% endblock %}
 
 {% block contenido %}
-    <h1>Ventas</h1>
+    <div class="encabezado-pagina">
+        <div>
+            <h1>Ventas</h1>
+            {% if not sin_datos %}<p class="subtitulo">Del {{ desde|date:"j \d\e F \d\e Y" }} al {{ hasta|date:"j \d\e F \d\e Y" }}</p>{% endif %}
+        </div>
+    </div>
 
-    {# Aviso cuando la base todavía no tiene ventas. #}
     {% if sin_datos %}
-        <section class="tarjeta"><p>Todavía no hay ventas para mostrar.</p></section>
+        <section class="panel"><div class="vacio"><svg class="icono"><use href="#i-ventas"/></svg><p>Todavía no hay ventas para mostrar.</p></div></section>
     {% else %}
-        <p class="subtitulo">Del {{ desde|date:"j \d\e F \d\e Y" }} al {{ hasta|date:"j \d\e F \d\e Y" }}</p>
 
         {# ---------- Filtro de fechas: se envía como parte de la dirección, sin guardar nada ---------- #}
-        <section class="tarjeta filtro-fechas" aria-label="Filtro de fechas">
-            <nav class="dias-semana" aria-label="Periodos rápidos">
+        <section class="panel filtro-fechas" aria-label="Filtro de fechas">
+            <nav class="segmentado" aria-label="Periodos rápidos">
                 {% for dias, nombre in periodos %}
-                    <a class="periodo" href="?dias={{ dias }}" {% if dias_elegidos == dias %}aria-current="true"{% endif %}>{{ nombre }}</a>
+                    <a href="?dias={{ dias }}" {% if dias_elegidos == dias %}aria-current="true"{% endif %}>{{ nombre }}</a>
                 {% endfor %}
             </nav>
             <form method="get" class="rango-fechas">
@@ -30,72 +34,166 @@
         </section>
 
         {# ---------- Cuatro cifras del periodo ---------- #}
-        <section class="tarjetas" aria-label="Cifras del periodo">
-            <article class="tarjeta">
-                <h2>Ventas del periodo</h2>
-                <p class="cifra">${{ total }}</p>
+        <section class="kpis" aria-label="Cifras del periodo">
+            <article class="kpi {% if cambio is None or igual %}{% elif sube %}acento-verde{% else %}acento-rojo{% endif %}">
+                <div class="kpi-cabecera">
+                    <span class="kpi-icono"><svg class="icono"><use href="#i-dinero"/></svg></span>
+                    <h2 class="kpi-titulo">Ventas del periodo</h2>
+                    <button type="button" class="info" data-tip="Se compara con los {{ largo }} días justo anteriores, para ver si el negocio va subiendo o bajando.">i</button>
+                </div>
+                <p class="cifra" data-contar>${{ total }}</p>
                 {% if cambio is None %}
-                    <p class="detalle">Sin periodo anterior para comparar</p>
+                    <span class="tendencia neutro">Sin periodo anterior para comparar</span>
                 {% elif igual %}
-                    <p class="detalle">Igual que los {{ largo }} días anteriores</p>
+                    <span class="tendencia neutro">= Igual que los {{ largo }} días anteriores</span>
                 {% elif sube %}
-                    <p class="detalle bien">↑ {{ cambio|floatformat:0 }} % más que los {{ largo }} días anteriores</p>
+                    <span class="tendencia bien">↑ {{ cambio|floatformat:0 }} % vs {{ largo }} días anteriores</span>
                 {% else %}
-                    <p class="detalle mal">↓ {{ cambio|floatformat:0 }} % menos que los {{ largo }} días anteriores</p>
+                    <span class="tendencia mal">↓ {{ cambio|floatformat:0 }} % vs {{ largo }} días anteriores</span>
                 {% endif %}
             </article>
-            <article class="tarjeta"><h2>Venta promedio por día</h2><p class="cifra">${{ promedio_diario }}</p></article>
-            <article class="tarjeta"><h2>Tickets</h2><p class="cifra">{{ tickets }}</p></article>
-            <article class="tarjeta"><h2>Ticket promedio</h2><p class="cifra">${{ ticket_promedio }}</p></article>
+            <article class="kpi acento-mostaza">
+                <div class="kpi-cabecera">
+                    <span class="kpi-icono"><svg class="icono"><use href="#i-calendario"/></svg></span>
+                    <h2 class="kpi-titulo">Venta promedio por día</h2>
+                    <button type="button" class="info" data-tip="Ventas del periodo divididas por sus {{ largo }} días, incluidos los días sin ventas. Sirve para estimar cuánto entra en un día normal.">i</button>
+                </div>
+                <p class="cifra" data-contar>${{ promedio_diario }}</p>
+                <p class="ayuda">En {{ largo }} día{{ largo|pluralize }}</p>
+            </article>
+            <article class="kpi acento-azul">
+                <div class="kpi-cabecera">
+                    <span class="kpi-icono"><svg class="icono"><use href="#i-ticket"/></svg></span>
+                    <h2 class="kpi-titulo">Tickets</h2>
+                    <button type="button" class="info" data-tip="Cantidad de boletas o pedidos cobrados. Más tickets = más clientes atendidos.">i</button>
+                </div>
+                <p class="cifra" data-contar>{{ tickets }}</p>
+                <p class="ayuda">Pedidos cobrados</p>
+            </article>
+            <article class="kpi acento-verde">
+                <div class="kpi-cabecera">
+                    <span class="kpi-icono"><svg class="icono"><use href="#i-tarjeta"/></svg></span>
+                    <h2 class="kpi-titulo">Ticket promedio</h2>
+                    <button type="button" class="info" data-abrir="m-ticket" aria-label="Qué es el ticket promedio">i</button>
+                </div>
+                <p class="cifra" data-contar>${{ ticket_promedio }}</p>
+                <p class="ayuda">Lo que gasta cada cliente en promedio</p>
+            </article>
+        </section>
+
+        {# ---------- Hallazgos: los calcula el navegador con los mismos datos de los gráficos ---------- #}
+        <section class="hallazgos" aria-label="Hallazgos del periodo">
+            <div class="hallazgo" data-tip="El día de la semana con la venta promedio más alta. Ese día conviene tener más stock y más personal.">
+                <span class="kpi-icono"><svg class="icono"><use href="#i-calendario"/></svg></span>
+                <span><small>Mejor día de la semana</small><strong id="h-dia">—</strong></span>
+            </div>
+            <div class="hallazgo" data-tip="La hora con más tickets. Ten todo preparado antes de esa hora.">
+                <span class="kpi-icono"><svg class="icono"><use href="#i-reloj"/></svg></span>
+                <span><small>Hora punta</small><strong id="h-hora">—</strong></span>
+            </div>
+            <div class="hallazgo" data-tip="La categoría de productos que más plata trae. Cuida que nunca falten sus insumos.">
+                <span class="kpi-icono"><svg class="icono"><use href="#i-idea"/></svg></span>
+                <span><small>Categoría estrella</small><strong id="h-categoria">—</strong></span>
+            </div>
         </section>
 
         {# ---------- Venta de cada día, con los feriados marcados ---------- #}
-        <section class="tarjeta seccion-ventas">
-            <h2 class="titulo-seccion">Venta por día</h2>
+        <section class="panel">
+            <div class="panel-cabecera">
+                <h2 class="panel-titulo"><svg class="icono"><use href="#i-ventas"/></svg>Venta por día</h2>
+                <span class="leyenda-texto">Los puntos marcan feriados · pasa el cursor para ver cada día</span>
+            </div>
             <div class="grafico"><canvas id="grafico-dia" role="img" aria-label="Venta en pesos de cada día del periodo"></canvas></div>
-            <p class="ayuda">Los puntos marcan feriados.</p>
         </section>
 
         {# ---------- Patrones para planificar turnos y preparación ---------- #}
-        <div class="dos-columnas">
-            <section class="tarjeta">
-                <h2 class="titulo-seccion">Tickets por hora</h2>
+        <div class="columnas-2">
+            <section class="panel">
+                <div class="panel-cabecera">
+                    <h2 class="panel-titulo"><svg class="icono"><use href="#i-reloj"/></svg>Tickets por hora</h2>
+                    <button type="button" class="info" data-tip="Sirve para decidir a qué hora tener más gente en caja y cocina. La barra oscura es la hora punta.">i</button>
+                </div>
                 <div class="grafico grafico-medio"><canvas id="grafico-hora" role="img" aria-label="Cantidad de tickets por hora del día"></canvas></div>
             </section>
-            <section class="tarjeta">
-                <h2 class="titulo-seccion">Venta promedio por día de la semana</h2>
+            <section class="panel">
+                <div class="panel-cabecera">
+                    <h2 class="panel-titulo"><svg class="icono"><use href="#i-calendario"/></svg>Venta promedio por día de la semana</h2>
+                    <button type="button" class="info" data-tip="Promedio de cada día de la semana en el periodo. Úsalo para planificar las compras de la semana.">i</button>
+                </div>
                 <div class="grafico grafico-medio"><canvas id="grafico-semana" role="img" aria-label="Venta promedio en pesos por día de la semana"></canvas></div>
             </section>
-            <section class="tarjeta">
-                <h2 class="titulo-seccion">Venta por categoría</h2>
+            <section class="panel">
+                <div class="panel-cabecera">
+                    <h2 class="panel-titulo"><svg class="icono"><use href="#i-grafico"/></svg>Venta por categoría</h2>
+                </div>
                 <div class="grafico grafico-medio"><canvas id="grafico-categorias" role="img" aria-label="Venta en pesos por categoría de producto"></canvas></div>
             </section>
-            <section class="tarjeta">
-                <h2 class="titulo-seccion">Formas de pago</h2>
-                <table class="tabla-simple">
-                    <thead><tr><th>Forma de pago</th><th class="numero">Tickets</th><th class="numero">Venta</th><th class="numero">%</th></tr></thead>
-                    <tbody>
-                        {% for m in metodos %}
-                            <tr><td>{{ m.nombre }}</td><td class="numero">{{ m.tickets }}</td><td class="numero">${{ m.total }}</td><td class="numero">{{ m.porcentaje|floatformat:0 }} %</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <section class="panel">
+                <div class="panel-cabecera">
+                    <h2 class="panel-titulo"><svg class="icono"><use href="#i-tarjeta"/></svg>Formas de pago</h2>
+                    <button type="button" class="info" data-tip="Cómo pagan tus clientes. Si la mayoría paga con tarjeta, revisa las comisiones de tu banco o máquina.">i</button>
+                </div>
+                <ul class="lista-ranking">
+                    {% for m in metodos %}
+                        <li data-tip-titulo="{{ m.nombre }}" data-tip="{{ m.tickets }} ticket{{ m.tickets|pluralize }} por ${{ m.total }}: el {{ m.porcentaje|floatformat:0 }} % de lo vendido.">
+                            <span class="puesto">{{ forloop.counter }}</span>
+                            <span><strong>{{ m.nombre }}</strong> <span class="nota-celda">{{ m.tickets }} tickets · ${{ m.total }}</span></span>
+                            <span class="valor">{{ m.porcentaje|floatformat:0 }} %</span>
+                            <div class="barra-fondo" aria-hidden="true"><div class="barra-relleno" style="--ancho: {{ m.porcentaje|floatformat:0 }}%"></div></div>
+                        </li>
+                    {% endfor %}
+                </ul>
             </section>
         </div>
 
         {# ---------- Productos que más venden ---------- #}
-        <section class="tarjeta seccion-ventas">
-            <h2 class="titulo-seccion">Los 10 productos que más venden</h2>
-            <table class="tabla-simple">
-                <thead><tr><th>Producto</th><th class="numero">Unidades</th><th class="numero">Venta</th></tr></thead>
-                <tbody>
-                    {% for p in productos %}
-                        <tr><td>{{ p.producto__nombre }}</td><td class="numero">{{ p.unidades }}</td><td class="numero">${{ p.total }}</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <section class="panel">
+            <div class="panel-cabecera">
+                <h2 class="panel-titulo"><svg class="icono"><use href="#i-compras"/></svg>Los 10 productos que más venden</h2>
+                <span class="leyenda-texto">Ordenados por plata vendida</span>
+            </div>
+            <ul class="lista-ranking" data-ranking>
+                {% for p in productos %}
+                    <li data-tip-titulo="{{ p.producto__nombre }}" data-tip="{{ p.unidades }} unidades vendidas por ${{ p.total }} en el periodo.">
+                        <span class="puesto">{{ forloop.counter }}</span>
+                        <span><strong>{{ p.producto__nombre }}</strong> <span class="nota-celda">{{ p.unidades }} unidades</span></span>
+                        <span class="valor" data-monto>${{ p.total }}</span>
+                        <div class="barra-fondo" aria-hidden="true"><div class="barra-relleno"></div></div>
+                    </li>
+                {% endfor %}
+            </ul>
         </section>
+
+        <dialog class="modal" id="m-ticket" aria-labelledby="t-m-ticket">
+            <div class="modal-cabecera">
+                <span class="kpi-icono"><svg class="icono"><use href="#i-tarjeta"/></svg></span>
+                <h2 id="t-m-ticket">Ticket promedio</h2>
+                <button type="button" class="boton boton-icono boton-fantasma cerrar" data-cerrar aria-label="Cerrar"><svg class="icono"><use href="#i-cerrar"/></svg></button>
+            </div>
+            <div class="modal-cuerpo">
+                <p class="formula"><span>Ventas ${{ total }}</span><b>÷</b><span>{{ tickets }} tickets</span><b>=</b><span>${{ ticket_promedio }}</span></p>
+                <p>Es lo que gasta, en promedio, cada cliente en una compra.</p>
+                <div class="caja-clave consejo">
+                    <strong>¿Cómo subirlo?</strong>
+                    <ul>
+                        <li>Ofrece combos (completo + bebida + papas).</li>
+                        <li>Sugiere un agregado al tomar el pedido.</li>
+                        <li>Revisa en «Los 10 productos» cuáles se pueden combinar.</li>
+                    </ul>
+                </div>
+            </div>
+        </dialog>
     {% endif %}
+{% endblock %}
+
+{% block ayuda_pagina %}
+    <p>Aquí ves <strong>cómo le va al negocio</strong> en el periodo que elijas.</p>
+    <ul>
+        <li><strong>Periodo:</strong> usa los botones rápidos o elige fechas y presiona «Aplicar».</li>
+        <li><strong>Hallazgos:</strong> SIGMA te dice el mejor día, la hora punta y la categoría que más vende.</li>
+        <li><strong>Gráficos:</strong> pasa el cursor para ver el valor exacto; en la venta por día verás si fue feriado y cómo se compara con el promedio.</li>
+        <li><strong>Productos y formas de pago:</strong> pasa el cursor sobre cada fila para ver el detalle.</li>
+    </ul>
 {% endblock %}
 
 {% block scripts %}
@@ -103,55 +201,96 @@
         {{ grafico|json_script:"datos-graficos" }}
         <script nonce="{{ request.csp_nonce }}" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
         <script nonce="{{ request.csp_nonce }}">
-            // Todos los gráficos muestran una sola serie, por eso usan un solo color y no llevan leyenda.
-            const COLOR = '#A8481F', GRILLA = '#EADCC8';
+            SIGMA.estiloGraficos();
+            const C = SIGMA.COLORES, pesos = SIGMA.pesos;
             const datos = JSON.parse(document.getElementById('datos-graficos').textContent);
-            const pesos = v => '$' + Math.round(v).toLocaleString('es-CL');
+            const NOMBRE_DIA = { Lun: 'Lunes', Mar: 'Martes', 'Mié': 'Miércoles', Jue: 'Jueves', Vie: 'Viernes', 'Sáb': 'Sábado', Dom: 'Domingo' };
+            const posMax = arr => arr.length ? arr.indexOf(Math.max(...arr)) : -1;
 
-            // Gráfico de línea: venta de cada día
+            // ---------- Hallazgos ----------
+            const iDia = posMax(datos.semana.valores), iHora = posMax(datos.hora.valores), iCat = posMax(datos.categorias.valores);
+            if (iDia >= 0 && datos.semana.valores[iDia] > 0) document.getElementById('h-dia').textContent = (NOMBRE_DIA[datos.semana.etiquetas[iDia]] || datos.semana.etiquetas[iDia]) + ' · ' + pesos(datos.semana.valores[iDia]);
+            if (iHora >= 0) document.getElementById('h-hora').textContent = datos.hora.etiquetas[iHora] + ' · ' + datos.hora.valores[iHora].toLocaleString('es-CL') + ' tickets';
+            if (iCat >= 0) {
+                const totalCat = datos.categorias.valores.reduce((a, b) => a + b, 0);
+                document.getElementById('h-categoria').textContent = datos.categorias.etiquetas[iCat] + ' · ' + Math.round(datos.categorias.valores[iCat] / totalCat * 100) + ' %';
+            }
+
+            // ---------- Barras del ranking de productos ----------
+            const montos = Array.from(document.querySelectorAll('[data-ranking] [data-monto]')).map(el => parseFloat(el.textContent.replace(/[^\d]/g, '')) || 0);
+            const maximo = Math.max(...montos, 1);
+            document.querySelectorAll('[data-ranking] li').forEach((li, i) => li.querySelector('.barra-relleno').style.setProperty('--ancho', (montos[i] / maximo * 100) + '%'));
+
+            // ---------- Venta de cada día ----------
+            const vals = datos.dia.valores;
+            const promedio = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
             new Chart(document.getElementById('grafico-dia'), {
                 type: 'line',
                 data: {
                     labels: datos.dia.etiquetas,
-                    datasets: [{
-                        data: datos.dia.valores, borderColor: COLOR, backgroundColor: COLOR, borderWidth: 2, tension: 0.15,
-                        pointRadius: datos.dia.feriados.map(f => f ? 5 : 0), pointHoverRadius: 5
-                    }]
+                    datasets: [
+                        { label: 'Venta', data: vals, borderColor: C.primario, borderWidth: 2.5, tension: 0.3, fill: 'origin',
+                          backgroundColor: ctx => SIGMA.degradado(ctx, 'rgba(168,72,31,1)'),
+                          pointRadius: datos.dia.feriados.map(f => f ? 6 : 0), pointHoverRadius: 6,
+                          pointBackgroundColor: datos.dia.feriados.map(f => f ? '#C98A00' : C.primario), pointBorderColor: '#FFFDF9', pointBorderWidth: 2 },
+                        { label: 'Promedio', data: vals.map(() => promedio), borderColor: C.gris, borderDash: [6, 5], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0 }
+                    ]
                 },
                 options: {
                     maintainAspectRatio: false,
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { display: false },
-                        tooltip: { callbacks: {
-                            label: c => pesos(c.parsed.y),
-                            afterLabel: c => datos.dia.feriados[c.dataIndex]
-                        } }
+                        tooltip: {
+                            filter: item => item.dataset.label === 'Venta',
+                            callbacks: {
+                                title: items => 'Día ' + items[0].label + (datos.dia.feriados[items[0].dataIndex] ? ' · ' + datos.dia.feriados[items[0].dataIndex] : ''),
+                                label: c => 'Venta: ' + pesos(c.parsed.y),
+                                afterLabel: c => {
+                                    if (!promedio) return '';
+                                    const dif = (c.parsed.y - promedio) / promedio * 100;
+                                    return (dif >= 0 ? '▲ ' : '▼ ') + Math.abs(dif).toFixed(0) + ' % ' + (dif >= 0 ? 'sobre' : 'bajo') + ' el promedio (' + pesos(promedio) + ')';
+                                }
+                            }
+                        }
                     },
                     scales: {
-                        x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } },
-                        y: { beginAtZero: true, grid: { color: GRILLA }, ticks: { callback: pesos } }
+                        x: { grid: { display: false }, ticks: { maxTicksLimit: 12 } },
+                        y: { beginAtZero: true, grid: { color: C.grilla }, ticks: { callback: pesos } }
                     }
                 }
             });
 
-            // Crea un gráfico de barras; "horizontal" sirve para nombres largos
-            function barras(id, serie, formato, horizontal) {
-                const eje = { beginAtZero: true, grid: { color: GRILLA }, ticks: { callback: formato } };
+            // ---------- Barras: destacan el valor más alto ----------
+            function barras(id, serie, formato, horizontal, nombre, sufijo) {
+                const iMax = posMax(serie.valores);
+                const total = serie.valores.reduce((a, b) => a + b, 0);
+                const eje = { beginAtZero: true, grid: { color: C.grilla }, ticks: { callback: formato } };
                 const categorias = { grid: { display: false } };
                 new Chart(document.getElementById(id), {
                     type: 'bar',
-                    data: { labels: serie.etiquetas, datasets: [{ data: serie.valores, backgroundColor: COLOR, borderRadius: 4, maxBarThickness: 28 }] },
+                    data: { labels: serie.etiquetas, datasets: [{ data: serie.valores, borderRadius: 6, maxBarThickness: 30,
+                        backgroundColor: serie.valores.map((v, i) => i === iMax ? '#7E3415' : 'rgba(168,72,31,0.65)') }] },
                     options: {
                         indexAxis: horizontal ? 'y' : 'x',
                         maintainAspectRatio: false,
-                        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => formato(horizontal ? c.parsed.x : c.parsed.y) } } },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { callbacks: {
+                                title: items => nombre ? (nombre[items[0].label] || items[0].label) : items[0].label,
+                                label: c => formato(horizontal ? c.parsed.x : c.parsed.y) + (sufijo || ''),
+                                afterLabel: c => {
+                                    const v = horizontal ? c.parsed.x : c.parsed.y;
+                                    return (total ? Math.round(v / total * 100) + ' % del total' : '') + (c.dataIndex === iMax ? ' · el más alto' : '');
+                                }
+                            } }
+                        },
                         scales: horizontal ? { x: eje, y: categorias } : { x: categorias, y: eje }
                     }
                 });
             }
-            barras('grafico-hora', datos.hora, v => Math.round(v).toLocaleString('es-CL'));
-            barras('grafico-semana', datos.semana, pesos);
+            barras('grafico-hora', datos.hora, v => Math.round(v).toLocaleString('es-CL'), false, null, ' tickets');
+            barras('grafico-semana', datos.semana, pesos, false, NOMBRE_DIA);
             barras('grafico-categorias', datos.categorias, pesos, true);
         </script>
     {% endif %}
