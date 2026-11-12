@@ -1,0 +1,22 @@
+from django.db import models
+
+# Create your models here.
+
+class Venta(models.Model):
+    odoo_order_id = models.IntegerField(unique=True) # Evita registrar el mismo ticket dos veces
+    ticket_name = models.CharField(max_length=50)    # Ej. 'Shop/0003'
+    fecha_venta = models.DateTimeField()             # Soporta el objeto timezone-aware que creaste
+    total_venta = models.DecimalField(max_digits=10, decimal_places=2)
+
+    def __str__(self):
+        return f"{self.ticket_name} - ${self.total_venta}"
+
+class DetalleVenta(models.Model):
+    # Enlaza cada ítem vendido con su ticket correspondiente
+    venta = models.ForeignKey(Venta, on_delete=models.CASCADE, related_name='items')
+    nombre_producto = models.CharField(max_length=150)
+    cantidad = models.DecimalField(max_digits=10, decimal_places=2)
+    subtotal = models.DecimalField(max_digits=10, decimal_places=2)
+
+    def __str__(self):
+        return f"{self.cantidad}x {self.nombre_producto}"

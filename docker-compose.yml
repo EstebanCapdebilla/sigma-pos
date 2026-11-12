@@ -1,0 +1,50 @@
+# Odoo 19 y las dos bases PostgreSQL de SIGMA.
+# Levantar desde la carpeta del proyecto con:  docker compose up -d
+# Detener sin perder datos con:                docker compose stop
+#
+# "name" fija el nombre del proyecto en Docker. Debe seguir siendo sigma-odoo19 para
+# reutilizar los contenedores y volúmenes (datos) existentes; si se cambia, Docker
+# crearía bases nuevas y vacías. La configuración de Odoo 16 está en respaldos/.
+name: sigma-odoo19
+
+services:
+  db_odoo:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=odoo
+      - POSTGRES_PASSWORD=odoo
+      - POSTGRES_DB=postgres
+    volumes:
+      - odoo19_db_data:/var/lib/postgresql/data
+
+  odoo:
+    image: odoo:19.0
+    restart: unless-stopped
+    depends_on:
+      - db_odoo
+    ports:
+      - "127.0.0.1:8019:8069" # Odoo 19 en http://localhost:8019
+    environment:
+      - HOST=db_odoo
+      - USER=odoo
+      - PASSWORD=odoo
+    volumes:
+      - odoo19_web_data:/var/lib/odoo
+
+  db_django:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=django_user
+      - POSTGRES_PASSWORD=django_password
+      - POSTGRES_DB=django_warehouse
+    ports:
+      - "127.0.0.1:5434:5432" # Base analítica; Django se conecta por este puerto
+    volumes:
+      - odoo19_django_db_data:/var/lib/postgresql/data
+
+volumes:
+  odoo19_db_data:
+  odoo19_web_data:
+  odoo19_django_db_data:

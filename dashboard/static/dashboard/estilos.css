@@ -1,0 +1,247 @@
+/* Estilos de SIGMA: definen colores, tamaños y ordenamiento de las páginas. */
+
+/* ---------- Paleta de colores cálidos: cambiar un color aquí lo cambia en todo el sitio ---------- */
+:root {
+    --fondo: #FBF5EC;          /* crema: fondo de la página */
+    --tarjeta: #FFFDF9;        /* casi blanco: fondo de las tarjetas */
+    --borde: #EADCC8;          /* arena: bordes y separadores */
+    --texto: #3B2A20;          /* café oscuro: texto principal */
+    --texto-suave: #6B5647;    /* café medio: textos de ayuda */
+    --primario: #A8481F;       /* terracota: encabezado y enlaces */
+    --urgente: #A3321F;        /* ladrillo: lo más urgente o una mala noticia */
+    --urgente-fondo: #FBE6DF;
+    --atencion: #7A5000;       /* mostaza oscuro: revisar pronto */
+    --atencion-fondo: #FCF0D2;
+    --bien: #4F6B1E;           /* verde oliva: buena noticia */
+}
+
+/* ---------- Base: aplica a toda la página ---------- */
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    line-height: 1.45;
+}
+
+a { color: var(--primario); font-weight: 600; }
+
+/* Marca visible al navegar con el teclado */
+a:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; border-radius: 3px; }
+
+/* ---------- Encabezado y menú ---------- */
+.encabezado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 32px;
+    padding: 14px 24px;
+    background: var(--primario);
+}
+
+.encabezado a { color: #FFFDF9; text-decoration: none; }
+.encabezado a:focus-visible { outline-color: #FFFDF9; }
+.marca { display: flex; }
+.menu { display: flex; gap: 6px; }
+.menu a { padding: 5px 12px; border-radius: 6px; }
+.menu a:hover { background: rgba(255, 255, 255, 0.15); }
+.menu a[aria-current="page"] { background: #FFFDF9; color: var(--primario); }
+
+/* ---------- Área central ---------- */
+.contenido { max-width: 1120px; margin: 0 auto; padding: 24px; }
+h1 { margin: 0; font-size: 1.75rem; }
+.subtitulo { margin: 2px 0 20px; color: var(--texto-suave); }
+
+/* ---------- Tarjetas: 4 columnas en pantalla ancha, 2 en mediana y 1 en celular ---------- */
+.tarjetas {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+@media (max-width: 1000px) {
+    .tarjetas { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 560px) {
+    .tarjetas { grid-template-columns: 1fr; }
+}
+
+.tarjeta {
+    padding: 18px 20px;
+    background: var(--tarjeta);
+    border: 1px solid var(--borde);
+    border-radius: 10px;
+}
+
+.tarjeta h2 { margin: 0; color: var(--texto-suave); font-size: 0.98rem; font-weight: 600; }
+.tarjeta h2::first-letter { text-transform: uppercase; }
+.cifra { margin: 4px 0; font-size: 2rem; font-weight: 700; line-height: 1.2; }
+.ayuda { margin: 0; color: var(--texto-suave); font-size: 0.9rem; }
+.detalle { margin: 8px 0 0; font-size: 0.93rem; font-weight: 600; }
+
+/* Colores para noticias buenas y malas */
+.bien { color: var(--bien); font-weight: 600; }
+.mal { color: var(--urgente); font-weight: 600; }
+
+/* ---------- Avisos de insumos ---------- */
+.fila-titulo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-bottom: 8px; }
+.tarjeta .titulo-seccion { color: var(--texto); font-size: 1.2rem; font-weight: 700; }
+.avisos { margin: 0; padding: 0; list-style: none; }
+
+.aviso {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 11px 0;
+    border-top: 1px solid var(--borde);
+}
+
+.etiqueta {
+    flex: 0 0 76px;
+    padding: 2px 0;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.etiqueta.urgente { background: var(--urgente-fondo); color: var(--urgente); }
+.etiqueta.atencion { background: var(--atencion-fondo); color: var(--atencion); }
+.aviso-texto { flex: 1 1 240px; display: flex; flex-direction: column; }
+.aviso-texto span { color: var(--texto-suave); font-size: 0.93rem; }
+.aviso-numeros { flex: 1 1 260px; display: flex; flex-direction: column; text-align: right; font-size: 0.93rem; }
+.aviso-numeros span { color: var(--texto-suave); }
+
+/* En pantallas angostas (celular), los números van bajo el nombre */
+@media (max-width: 620px) {
+    .contenido { padding: 16px; }
+    .aviso-numeros { flex-basis: 100%; text-align: left; }
+}
+
+/* ---------- Selector del día de la sugerencia (desactivado por ahora) ---------- */
+.dia-compra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-bottom: 16px; }
+.dias-semana { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.dias-semana button {
+    min-width: 46px;
+    padding: 7px 8px;
+    background: var(--fondo);
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    color: var(--texto-suave);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.dias-semana button:disabled { cursor: not-allowed; }
+
+/* ---------- Tabla de compras ---------- */
+.tabla-compras { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.tabla-compras th { padding: 8px; color: var(--texto-suave); font-size: 0.82rem; font-weight: 600; text-align: left; vertical-align: bottom; }
+.tabla-compras td { padding: 10px 8px; border-top: 1px solid var(--borde); }
+.tabla-compras .numero { text-align: right; white-space: nowrap; }
+.tabla-compras .comprar { font-size: 1.02rem; font-weight: 700; }
+.tabla-compras .accion { text-align: right; white-space: nowrap; }
+.tabla-compras tr.elegida td { background: var(--atencion-fondo); }
+.nota-celda { display: block; color: var(--texto-suave); font-size: 0.8rem; }
+.nota-tabla { margin-top: 12px; }
+
+/* Texto que no se ve en pantalla, pero sí leen los lectores para personas ciegas */
+.solo-lectores { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Etiquetas de confianza: usan los mismos colores de buenas noticias y avisos */
+.etiqueta.alta { background: #E9EFD8; color: var(--bien); }
+.etiqueta.media { background: var(--atencion-fondo); color: var(--atencion); }
+.etiqueta.baja { background: var(--urgente-fondo); color: var(--urgente); }
+.etiqueta.sin-evaluar { background: var(--borde); color: var(--texto); }
+.tabla-compras .etiqueta { display: inline-block; min-width: 64px; padding: 2px 10px; }
+
+/* Globo de ayuda: está oculto y aparece al pasar el cursor o seleccionar la etiqueta */
+.con-globo { position: relative; display: inline-block; cursor: help; border-radius: 999px; }
+.con-globo:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
+
+.globo {
+    position: absolute;
+    z-index: 10;
+    right: 0;
+    bottom: calc(100% + 8px);
+    display: none;
+    width: 260px;
+    padding: 9px 12px;
+    background: var(--texto);
+    border-radius: 8px;
+    color: #FFFDF9;
+    font-size: 0.84rem;
+    line-height: 1.35;
+}
+
+.con-globo:hover .globo,
+.con-globo:focus .globo { display: block; }
+
+/* ---------- Detalle de un insumo ---------- */
+.detalle-insumo { margin-top: 16px; scroll-margin-top: 16px; }
+.datos-detalle { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 12px 0 20px; }
+.datos-detalle dt { color: var(--texto-suave); font-size: 0.88rem; font-weight: 600; }
+.datos-detalle dd { margin: 2px 0; font-size: 1.35rem; font-weight: 700; }
+.titulo-grafico { margin: 0 0 8px; font-size: 1rem; }
+.grafico { position: relative; height: 320px; margin-bottom: 8px; }
+
+/* En pantallas angostas, cada fila de la tabla se convierte en una ficha */
+@media (max-width: 860px) {
+    .tabla-compras thead { display: none; }
+    .tabla-compras tr { display: block; padding: 10px 0; border-top: 1px solid var(--borde); }
+    .tabla-compras tr:first-child { border-top: 0; }
+    .tabla-compras td { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 4px 0; border: 0; text-align: right; white-space: normal; }
+    .tabla-compras td[data-label]::before { content: attr(data-label); color: var(--texto-suave); font-size: 0.84rem; text-align: left; }
+    .tabla-compras td.numero { display: grid; grid-template-columns: 1fr auto; }
+    .tabla-compras td.numero .nota-celda { grid-column: 2; }
+    .tabla-compras .accion { justify-content: flex-end; }
+    .tabla-compras tr.elegida td { background: transparent; }
+    .tabla-compras tr.elegida { background: var(--atencion-fondo); }
+}
+
+/* ---------- Avisos después de guardar ---------- */
+.mensaje { margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; font-weight: 600; }
+.mensaje.success { background: #E9EFD8; color: var(--bien); }
+.mensaje.error { background: var(--urgente-fondo); color: var(--urgente); }
+
+/* ---------- Formularios y botones ---------- */
+.form-compra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0 0 22px; padding: 14px; background: var(--fondo); border-radius: 8px; }
+.form-compra label, .rango-fechas label { display: block; color: var(--texto-suave); font-size: 0.86rem; font-weight: 600; }
+input[type="number"], input[type="date"] { display: block; margin-top: 3px; padding: 7px 9px; background: var(--tarjeta); border: 1px solid #B9A58E; border-radius: 6px; color: var(--texto); font: inherit; }
+.boton { padding: 8px 14px; background: var(--tarjeta); border: 1px solid var(--primario); border-radius: 8px; color: var(--primario); font: inherit; font-weight: 600; cursor: pointer; }
+.boton:hover { background: #F7E9DF; }
+.boton-principal { background: var(--primario); color: #FFFDF9; }
+.boton-principal:hover { background: #8F3D1A; }
+.boton:focus-visible, input:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
+
+/* ---------- Inventario y etiquetas de estado ---------- */
+.tres-columnas { grid-template-columns: repeat(3, 1fr); }
+.tabla-compras .etiqueta.urgente, .tabla-compras .etiqueta.atencion { flex: none; }
+
+/* ---------- Ventas: filtro, gráficos y tablas ---------- */
+.filtro-fechas { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; margin-bottom: 16px; }
+.periodo { padding: 7px 11px; background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px; font-size: 0.88rem; text-decoration: none; }
+.periodo[aria-current="true"] { background: var(--primario); border-color: var(--primario); color: #FFFDF9; }
+.rango-fechas { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.seccion-ventas { margin-bottom: 16px; }
+.seccion-ventas .titulo-seccion, .dos-columnas .titulo-seccion { margin-bottom: 10px; }
+.dos-columnas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.grafico-medio { height: 250px; }
+.tabla-simple { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.tabla-simple th { padding: 7px 8px; color: var(--texto-suave); font-size: 0.82rem; font-weight: 600; text-align: left; }
+.tabla-simple td { padding: 8px; border-top: 1px solid var(--borde); }
+.tabla-simple .numero { text-align: right; white-space: nowrap; }
+
+@media (max-width: 860px) {
+    .tres-columnas, .dos-columnas { grid-template-columns: 1fr; }
+}
+
+/* ---------- Estado de los datos, al pie de la página ---------- */
+.estado-datos { margin-top: 16px; color: var(--texto-suave); font-size: 0.88rem; }

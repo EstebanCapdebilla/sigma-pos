@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 252 64" role="img" aria-label="SIGMA">
+  <clipPath id="corte"><rect y="13.500" x="205" width="47" height="37"/></clipPath>
+  <rect width="64" height="64" rx="14" fill="#A8481F"/>
+  <path d="M45 24V16H19L33 32L19 48H45V40" fill="none" stroke="#FFFDF9" stroke-width="7"/>
+  <g fill="none" stroke="#3B2A20" stroke-width="7" stroke-linejoin="round">
+    <path d="M101 22C99 18.500 95.500 17 91.500 17C85.500 17 81.500 20 81.500 24.500C81.500 29.500 86 31 91 32C96.500 33 101.500 34.500 101.500 39.500C101.500 44 97 47 91 47C86.500 47 82.500 45 80.500 41.500"/>
+    <path d="M116 13.500V50.500"/>
+    <path d="M153.600 21.400A15 15 0 1 0 158 32H145"/>
+    <path d="M172 50.500V17L187 39L202 17V50.500"/>
+    <path d="M211.600 55.500L230 17L248.400 55.500M220 38H240" clip-path="url(#corte)"/>
+  </g>
+</svg>

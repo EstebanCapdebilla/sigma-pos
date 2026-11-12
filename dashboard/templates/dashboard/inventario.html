@@ -1,0 +1,118 @@
+{% extends 'dashboard/base.html' %}
+{% comment %}
+  Página de Inventario: cuánto hay de cada insumo, para cuánto alcanza y cuántos días quedó sin stock.
+  Los datos llegan desde la función inventario() de dashboard/views.py.
+{% endcomment %}
+
+{% block titulo %}Inventario{% endblock %}
+
+{% block contenido %}
+    <h1>Inventario</h1>
+
+    {# Aviso cuando la base todavía no tiene stock. #}
+    {% if sin_datos %}
+        <section class="tarjeta"><p>Todavía no hay datos de stock para mostrar.</p></section>
+    {% else %}
+        <p class="subtitulo">Stock al cierre del {{ fecha_ref|date:"l j \d\e F" }}</p>
+
+        {# ---------- Tres cifras clave ---------- #}
+        <section class="tarjetas tres-columnas" aria-label="Cifras clave">
+            <article class="tarjeta">
+                <h2>Agotados</h2>
+                <p class="cifra">{{ agotados }} de {{ total }}</p>
+                <p class="ayuda">Insumos que terminaron el día sin stock</p>
+            </article>
+            <article class="tarjeta">
+                <h2>Bajo el mínimo</h2>
+                <p class="cifra">{{ bajos }} de {{ total }}</p>
+                <p class="ayuda">Tienen menos que su stock mínimo</p>
+            </article>
+            {# Esta cifra sigue la definición del KPI-3 del informe, sin mencionar la sigla al usuario. #}
+            <article class="tarjeta">
+                <h2>Quiebres en días clave</h2>
+                <p class="cifra">{{ quiebres_clave }}</p>
+                <p class="ayuda">Días-insumo en cero de los {{ criticos }} insumos importantes, en viernes, sábado o quincena, últimos {{ dias_quiebres }} días</p>
+            </article>
+        </section>
+
+        {# ---------- Tabla de insumos, con lo más urgente primero ---------- #}
+        <section class="tarjeta" aria-label="Insumos">
+            <table class="tabla-compras">
+                <thead>
+                    <tr>
+                        <th>Insumo</th>
+                        <th class="numero">Tienes</th>
+                        <th class="numero">Mínimo</th>
+                        <th class="numero">Alcanza para</th>
+                        <th>Estado</th>
+                        <th class="numero">Días sin stock<br>últimos {{ dias_quiebres }} días</th>
+                        <th><span class="solo-lectores">Acción</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in filas %}
+                        <tr {% if detalle.insumo.insumo_id == f.insumo.insumo_id %}class="elegida"{% endif %}>
+                            <td data-label="Insumo"><strong>{{ f.insumo.nombre }}</strong></td>
+                            {# Con 2 decimales, un resto pequeño no se confunde con un stock de cero. #}
+                            <td class="numero" data-label="Tienes">{{ f.stock|floatformat:2 }} {{ f.insumo.unidad_medida }}</td>
+                            <td class="numero" data-label="Mínimo">{{ f.insumo.stock_minimo|floatformat:2 }} {{ f.insumo.unidad_medida }}</td>
+                            <td class="numero" data-label="Alcanza para">
+                                {% if f.cobertura.dias is None %}
+                                    Sin consumo reciente
+                                {% else %}
+                                    {% if f.cobertura.dias == 0 %}Menos de 1 día{% else %}{% if f.cobertura.mas_de %}Más de {% endif %}{{ f.cobertura.dias }} día{{ f.cobertura.dias|pluralize }}{% endif %}
+                                    {% if f.cobertura.estimado %}<span class="nota-celda">Según últimos 14 días</span>{% endif %}
+                                {% endif %}
+                            </td>
+                            <td data-label="Estado"><span class="etiqueta {{ f.clase }}">{{ f.estado }}</span></td>
+                            <td class="numero" data-label="Días sin stock">{{ f.sin_stock }}</td>
+                            <td class="accion"><a href="?insumo={{ f.insumo.insumo_id }}#detalle">Ver evolución<span class="solo-lectores"> de {{ f.insumo.nombre }}</span></a></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p class="ayuda nota-tabla">«Días sin stock» cuenta los días que terminaron en cero. No detecta si un insumo se agotó durante el día y luego se compró más.</p>
+        </section>
+
+        {# ---------- Evolución del insumo elegido ---------- #}
+        {% if detalle %}
+            <section class="tarjeta detalle-insumo" id="detalle" aria-labelledby="titulo-detalle">
+                <div class="fila-titulo">
+                    <h2 id="titulo-detalle" class="titulo-seccion">Stock de {{ detalle.insumo.nombre }}: últimas 8 semanas</h2>
+                    <a href="{% url 'dashboard:inventario' %}">Cerrar</a>
+                </div>
+                <div class="grafico"><canvas id="grafico" role="img" aria-label="Stock al cierre de {{ detalle.insumo.nombre }} durante 8 semanas, comparado con su mínimo"></canvas></div>
+            </section>
+        {% endif %}
+    {% endif %}
+{% endblock %}
+
+{% block scripts %}
+    {# Solo se carga la biblioteca de gráficos cuando hay un insumo elegido. #}
+    {% if detalle %}
+        {{ grafico|json_script:"datos-grafico" }}
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script>
+            // Línea terracota: stock de cada día. Línea gris punteada: stock mínimo.
+            const d = JSON.parse(document.getElementById('datos-grafico').textContent);
+            new Chart(document.getElementById('grafico'), {
+                type: 'line',
+                data: {
+                    labels: d.etiquetas,
+                    datasets: [
+                        { label: 'Stock al cierre', data: d.stock, borderColor: '#A8481F', backgroundColor: '#A8481F', borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, stepped: 'middle' },
+                        { label: 'Stock mínimo', data: d.minimo, borderColor: '#7C6A5C', backgroundColor: '#7C6A5C', borderWidth: 2, borderDash: [5, 5], pointRadius: 0 }
+                    ]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } },
+                        y: { beginAtZero: true, grid: { color: '#EADCC8' }, title: { display: true, text: d.unidad } }
+                    }
+                }
+            });
+        </script>
+    {% endif %}
+{% endblock %}

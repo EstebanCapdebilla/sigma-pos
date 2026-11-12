@@ -1,0 +1,21 @@
+insumo_id,insumo,unidad,fecha_generacion,horizonte_dias,horizonte_util_dias,demanda_proyectada,stock_actual,stock_minimo,cantidad_sugerida,estado
+1,Pan frica,u,2026-10-29 19:53:33,7,2,46.811,9.0,31.139,68.95,pendiente
+1,Pan frica,u,2026-10-29 19:53:33,14,2,46.811,9.0,31.139,68.95,pendiente
+2,Pan de completo,u,2026-10-29 19:53:33,7,4,109.841,24.0,55.972,141.813,pendiente
+2,Pan de completo,u,2026-10-29 19:53:33,14,4,109.841,24.0,55.972,141.813,pendiente
+3,Pan de hamburguesa,u,2026-10-29 19:53:33,7,5,68.673,0.0,27.364,96.037,pendiente
+3,Pan de hamburguesa,u,2026-10-29 19:53:33,14,5,68.673,0.0,27.364,96.037,pendiente
+4,Vienesa,u,2026-10-29 19:53:33,7,7,230.864,186.225,55.972,100.611,pendiente
+4,Vienesa,u,2026-10-29 19:53:33,14,14,499.176,186.225,55.972,368.923,pendiente
+5,Carne de vacuno en lámina,kg,2026-10-29 19:53:33,7,3,6.206,5.98,3.737,3.963,pendiente
+5,Carne de vacuno en lámina,kg,2026-10-29 19:53:33,14,3,6.206,5.98,3.737,3.963,pendiente
+6,Carne molida,kg,2026-10-29 19:53:33,7,2,7.379,4.0,5.039,8.418,pendiente
+6,Carne molida,kg,2026-10-29 19:53:33,14,2,7.379,4.0,5.039,8.418,pendiente
+8,Queso laminado,kg,2026-10-29 19:53:33,7,7,6.075,5.13,1.454,2.399,pendiente
+8,Queso laminado,kg,2026-10-29 19:53:33,14,14,12.714,5.13,1.454,9.038,pendiente
+9,Palta hass,kg,2026-10-29 19:53:33,7,4,8.72,1.35,4.658,12.028,pendiente
+9,Palta hass,kg,2026-10-29 19:53:33,14,4,8.72,1.35,4.658,12.028,pendiente
+10,Tomate,kg,2026-10-29 19:53:33,7,6,14.338,0.155,4.154,18.337,pendiente
+10,Tomate,kg,2026-10-29 19:53:33,14,6,14.338,0.155,4.154,18.337,pendiente
+32,Frutilla,kg,2026-10-29 19:53:33,7,3,1.615,1.4,1.149,1.364,pendiente
+32,Frutilla,kg,2026-10-29 19:53:33,14,3,1.615,1.4,1.149,1.364,pendiente

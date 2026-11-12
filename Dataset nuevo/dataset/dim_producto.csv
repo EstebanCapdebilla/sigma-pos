@@ -1,0 +1,25 @@
+producto_id,nombre,categoria,precio_venta,activo
+PLT-001,Churrasco italiano,Churrascos,5900,true
+PLT-002,Churrasco luco,Churrascos,5200,true
+PLT-003,Churrasco chacarero,Churrascos,6300,true
+PLT-004,Completo italiano,Completos,2300,true
+PLT-005,Completo dinámico,Completos,2600,true
+PLT-006,Completo clásico,Completos,2200,true
+PLT-007,Hamburguesa clásica,Hamburguesas,4900,true
+PLT-008,Hamburguesa italiana,Hamburguesas,5200,true
+PLT-009,Hamburguesa doble queso tocino,Hamburguesas,6900,true
+PLT-010,Churrasca con palta,Churrascas,1800,true
+PLT-011,Churrasca con queso,Churrascas,1600,true
+PLT-012,Churrasca palta queso,Churrascas,2200,true
+PLT-013,Churrasca con pebre,Churrascas,1300,true
+PLT-014,Papas fritas chicas,Papas fritas,1800,true
+PLT-015,Papas fritas medianas,Papas fritas,2900,true
+PLT-016,Papas fritas familiares,Papas fritas,4500,true
+PLT-017,Bebida cola lata 350 ml,Bebidas,1300,true
+PLT-018,Bebida cola zero lata 350 ml,Bebidas,1300,true
+PLT-019,Bebida naranja lata 350 ml,Bebidas,1300,true
+PLT-020,Bebida cola 591 ml,Bebidas,1800,true
+PLT-021,Bebida cola zero 591 ml,Bebidas,1800,true
+PLT-022,"Bebida cola 1,5 L",Bebidas,3000,true
+PLT-023,Agua mineral 500 ml,Bebidas,1100,true
+PLT-024,Jugo natural de frutilla 500 ml,Bebidas,2200,true

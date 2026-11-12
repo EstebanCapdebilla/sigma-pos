@@ -1,0 +1,240 @@
+from django.db import models
+
+# Base analítica (OLAP) de SIGMA: esquema estrella descrito en el Anexo 1 del informe.
+# Dimensiones (dim_*), hechos (fact_*) y resultados del motor predictivo.
+# Los campos odoo_* guardan el identificador de origen en Odoo y evitan duplicados
+# cuando el ETL corre más de una vez; quedan vacíos en los datos de prueba.
+
+
+# ---------------------------------------------------------------------------
+# Dimensiones
+# ---------------------------------------------------------------------------
+
+class DimFecha(models.Model):
+    fecha =models.DateField(primary_key=True)
+    dia_semana = models.SmallIntegerField()  # 1 = lunes … 7 = domingo
+    es_fin_de_semana = models.BooleanField()
+    es_feriado = models.BooleanField()
+    nombre_feriado = models.CharField(max_length=100, blank=True)
+    es_quincena = models.BooleanField()
+    mes = models.SmallIntegerField()
+    anio = models.SmallIntegerField()
+
+    class Meta:
+        db_table = 'dim_fecha'
+
+    def __str__(self):
+        return str(self.fecha)
+
+
+class DimProducto(models.Model):
+    producto_id = models.AutoField(primary_key=True)
+    odoo_product_id = models.IntegerField(unique=True, null=True, blank=True)
+    nombre = models.CharField(max_length=150)
+    categoria = models.CharField(max_length=80)
+    precio_venta = models.DecimalField(max_digits=10, decimal_places=2)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = 'dim_producto'
+
+    def __str__(self):
+        return self.nombre
+
+
+class DimInsumo(models.Model):
+    insumo_id = models.AutoField(primary_key=True)
+    odoo_product_id = models.IntegerField(unique=True, null=True, blank=True)
+    nombre = models.CharField(max_length=150)
+    unidad_medida = models.CharField(max_length=10)  # kg, L, u
+    costo_unitario = models.DecimalField(max_digits=10, decimal_places=2)
+    stock_minimo = models.DecimalField(max_digits=10, decimal_places=3, default=0)
+    vida_util_dias = models.SmallIntegerField(null=True, blank=True)
+    es_perecible = models.BooleanField(default=False)
+    es_critico = models.BooleanField(default=False)  # se proyecta con el modelo
+
+    class Meta:
+        db_table = 'dim_insumo'
+
+    def __str__(self):
+        return self.nombre
+
+
+class RecetaInsumo(models.Model):
+    """Detalle de la receta (BOM) de cada plato: convierte ventas en consumo de insumos."""
+    receta_id = models.AutoField(primary_key=True)
+    producto = models.ForeignKey(DimProducto, on_delete=models.CASCADE, related_name='receta')
+    insumo = models.ForeignKey(DimInsumo, on_delete=models.PROTECT, related_name='recetas')
+    cantidad_por_unidad = models.DecimalField(max_digits=10, decimal_places=4)
+    odoo_bom_line_id = models.IntegerField(unique=True, null=True, blank=True)
+
+    class Meta:
+        db_table = 'receta_insumo'
+        constraints = [models.UniqueConstraint(fields=['producto', 'insumo'], name='receta_producto_insumo_unico')]
+
+
+# ---------------------------------------------------------------------------
+# Hechos
+# ---------------------------------------------------------------------------
+
+class FactVenta(models.Model):
+    """Un registro por ticket del POS."""
+    venta_id = models.BigAutoField(primary_key=True)
+    odoo_order_id = models.IntegerField(unique=True, null=True, blank=True)
+    ticket = models.CharField(max_length=50)
+    fecha = models.ForeignKey(DimFecha, on_delete=models.PROTECT, db_column='fecha')
+    fecha_hora = models.DateTimeField()
+    total_venta = models.DecimalField(max_digits=12, decimal_places=2)
+    metodo_pago = models.CharField(max_length=20, blank=True)
+
+    class Meta:
+        db_table = 'fact_venta'
+
+    def __str__(self):
+        return f"{self.ticket} - ${self.total_venta}"
+
+
+class FactVentaDetalle(models.Model):
+    """Una fila por línea de ticket."""
+    detalle_id = models.BigAutoField(primary_key=True)
+    venta = models.ForeignKey(FactVenta, on_delete=models.CASCADE, related_name='detalle')
+    producto = models.ForeignKey(DimProducto, on_delete=models.PROTECT)
+    cantidad = models.DecimalField(max_digits=10, decimal_places=3)
+    precio_unitario = models.DecimalField(max_digits=10, decimal_places=2)
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        db_table = 'fact_venta_detalle'
+
+
+class FactConsumoInsumo(models.Model):
+    """Consumo diario por insumo; es la serie que usa el modelo predictivo."""
+    ORIGENES = [('receta', 'Receta'), ('movimiento', 'Movimiento de stock')]
+
+    consumo_id = models.BigAutoField(primary_key=True)
+    fecha = models.ForeignKey(DimFecha, on_delete=models.PROTECT, db_column='fecha')
+    insumo = models.ForeignKey(DimInsumo, on_delete=models.PROTECT)
+    cantidad_consumida = models.DecimalField(max_digits=12, decimal_places=3)
+    origen = models.CharField(max_length=10, choices=ORIGENES, default='receta')
+
+    class Meta:
+        db_table = 'fact_consumo_insumo'
+        constraints = [models.UniqueConstraint(fields=['fecha', 'insumo', 'origen'], name='consumo_fecha_insumo_unico')]
+
+
+class FactCompra(models.Model):
+    """Recepciones de insumos del proveedor."""
+    compra_id = models.BigAutoField(primary_key=True)
+    odoo_move_id = models.IntegerField(unique=True, null=True, blank=True)
+    fecha = models.ForeignKey(DimFecha, on_delete=models.PROTECT, db_column='fecha')
+    insumo = models.ForeignKey(DimInsumo, on_delete=models.PROTECT)
+    cantidad = models.DecimalField(max_digits=12, decimal_places=3)
+    costo_unitario = models.DecimalField(max_digits=10, decimal_places=2)
+    costo_total = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        db_table = 'fact_compra'
+
+
+class FactMerma(models.Model):
+    """Bajas de inventario por pérdida (stock.scrap en Odoo)."""
+    MOTIVOS = [
+        ('caducidad', 'Caducidad'),
+        ('descomposicion', 'Descomposición'),
+        ('dano_operativo', 'Daño operativo'),
+    ]
+
+    merma_id = models.BigAutoField(primary_key=True)
+    odoo_scrap_id = models.IntegerField(unique=True, null=True, blank=True)
+    fecha = models.ForeignKey(DimFecha, on_delete=models.PROTECT, db_column='fecha')
+    insumo = models.ForeignKey(DimInsumo, on_delete=models.PROTECT)
+    cantidad = models.DecimalField(max_digits=10, decimal_places=3)
+    motivo = models.CharField(max_length=30, choices=MOTIVOS)
+    costo_total = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        db_table = 'fact_merma'
+
+
+class FactStockDiario(models.Model):
+    """Foto diaria del stock de cada insumo (04:00)."""
+    stock_id = models.BigAutoField(primary_key=True)
+    fecha = models.ForeignKey(DimFecha, on_delete=models.PROTECT, db_column='fecha')
+    insumo = models.ForeignKey(DimInsumo, on_delete=models.PROTECT)
+    cantidad_disponible = models.DecimalField(max_digits=12, decimal_places=3)
+    valor_stock = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        db_table = 'fact_stock_diario'
+        constraints = [models.UniqueConstraint(fields=['fecha', 'insumo'], name='stock_fecha_insumo_unico')]
+
+
+# ---------------------------------------------------------------------------
+# Resultados del motor predictivo y bitácora del ETL
+# ---------------------------------------------------------------------------
+
+class PrediccionDemanda(models.Model):
+    prediccion_id = models.BigAutoField(primary_key=True)
+    insumo = models.ForeignKey(DimInsumo, on_delete=models.CASCADE)
+    fecha_objetivo = models.DateField()  # fecha futura: no se exige que exista en dim_fecha
+    fecha_generacion = models.DateTimeField()
+    cantidad_predicha = models.DecimalField(max_digits=12, decimal_places=3)
+    limite_inferior = models.DecimalField(max_digits=12, decimal_places=3)
+    limite_superior = models.DecimalField(max_digits=12, decimal_places=3)
+    version_modelo = models.CharField(max_length=20)
+
+    class Meta:
+        db_table = 'prediccion_demanda'
+        indexes = [models.Index(fields=['insumo', 'fecha_objetivo'])]
+
+
+class SugerenciaCompra(models.Model):
+    ESTADOS = [('pendiente', 'Pendiente'), ('ajustada', 'Ajustada'), ('comprada', 'Comprada')]
+
+    sugerencia_id = models.BigAutoField(primary_key=True)
+    insumo = models.ForeignKey(DimInsumo, on_delete=models.CASCADE)
+    fecha_generacion = models.DateTimeField()
+    horizonte_dias = models.SmallIntegerField()  # 7 o 14
+    demanda_proyectada = models.DecimalField(max_digits=12, decimal_places=3)
+    stock_actual = models.DecimalField(max_digits=12, decimal_places=3)
+    stock_minimo = models.DecimalField(max_digits=12, decimal_places=3)
+    cantidad_sugerida = models.DecimalField(max_digits=12, decimal_places=3)  # demanda + stock mínimo − stock actual (0 si es negativa)
+    cantidad_ajustada = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)  # la que decide el administrador
+    estado = models.CharField(max_length=15, choices=ESTADOS, default='pendiente')
+
+    class Meta:
+        db_table = 'sugerencia_compra'
+
+    @property
+    def cantidad_final(self):
+        """La cantidad ajustada por el administrador o, si no la cambió, la sugerida."""
+        return self.cantidad_sugerida if self.cantidad_ajustada is None else self.cantidad_ajustada
+
+
+class MetricaModelo(models.Model):
+    """Precisión del modelo por insumo y versión (validación histórica)."""
+    metrica_id = models.BigAutoField(primary_key=True)
+    insumo = models.ForeignKey(DimInsumo, on_delete=models.CASCADE)
+    fecha_evaluacion = models.DateField()
+    mape = models.DecimalField(max_digits=7, decimal_places=2)
+    rmse = models.DecimalField(max_digits=12, decimal_places=3)
+    mape_referencia = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)  # repetir la semana anterior
+    rmse_referencia = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    version_modelo = models.CharField(max_length=20)
+
+    class Meta:
+        db_table = 'metrica_modelo'
+
+
+class EtlEjecucion(models.Model):
+    ESTADOS = [('EN_CURSO', 'En curso'), ('OK', 'OK'), ('ERROR', 'Error'), ('PARCIAL', 'Parcial')]
+
+    ejecucion_id = models.BigAutoField(primary_key=True)
+    inicio = models.DateTimeField()
+    fin = models.DateTimeField(null=True, blank=True)
+    estado = models.CharField(max_length=10, choices=ESTADOS, default='EN_CURSO')
+    registros_cargados = models.IntegerField(default=0)
+    mensaje_error = models.TextField(blank=True)
+
+    class Meta:
+        db_table = 'etl_ejecucion'
