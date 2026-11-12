@@ -1,0 +1,25 @@
+producto_id,nombre,categoria,precio_venta,kaggle_item
+1,Churrasco italiano,churrasco,5900,35
+2,Churrasco luco,churrasco,5200,21
+3,Churrasco chacarero,churrasco,6300,44
+4,Completo italiano,completo,2300,15
+5,Completo dinámico,completo,2600,29
+6,Completo clásico,completo,2200,50
+7,Hamburguesa clásica,hamburguesa,4900,46
+8,Hamburguesa italiana,hamburguesa,5200,3
+9,Hamburguesa doble queso tocino,hamburguesa,6900,4
+10,Churrasca con palta,churrasca,1800,36
+11,Churrasca con queso,churrasca,1600,2
+12,Churrasca palta queso,churrasca,2200,43
+13,Churrasca con pebre,churrasca,1300,1
+14,Papas fritas chicas,papas,1800,25
+15,Papas fritas medianas,papas,2900,22
+16,Papas fritas familiares,papas,4500,17
+17,Bebida cola lata 350 ml,bebida,1300,18
+18,Bebida cola zero lata 350 ml,bebida,1300,11
+19,Bebida naranja lata 350 ml,bebida,1300,26
+20,Bebida cola 591 ml,bebida,1800,14
+21,Bebida cola zero 591 ml,bebida,1800,37
+22,"Bebida cola 1,5 L",bebida,3000,5
+23,Agua mineral 500 ml,bebida,1100,32
+24,Jugo natural de frutilla 500 ml,bebida,2200,16

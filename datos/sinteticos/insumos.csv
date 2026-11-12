@@ -1,0 +1,34 @@
+insumo_id,nombre,unidad,costo_unitario,es_perecible,vida_util_dias,frecuencia_compra,stock_minimo,es_critico
+1,Pan frica,u,150,True,2,diaria,31.139,True
+2,Pan de completo,u,170,True,4,lun-jue,55.972,True
+3,Pan de hamburguesa,u,250,True,5,lun-jue,27.364,True
+4,Vienesa,u,190,True,20,semanal,55.972,True
+5,Carne de vacuno en lámina,kg,11000,True,3,lun-mie-vie,3.737,True
+6,Carne molida,kg,8500,True,2,diaria,5.039,True
+7,Tocino,kg,12000,True,12,semanal,0.249,False
+8,Queso laminado,kg,9500,True,15,semanal,1.454,True
+9,Palta hass,kg,4500,True,4,lun-jue,4.658,True
+10,Tomate,kg,1500,True,6,lun-jue,4.154,True
+11,Lechuga,kg,1200,True,4,lun-jue,0.249,False
+12,Porotos verdes,kg,2500,True,4,lun-jue,0.448,False
+13,Ají verde,kg,3000,True,7,lun-jue,0.053,False
+14,Cebolla,kg,1100,True,30,semanal,0.077,False
+15,Cilantro,kg,3000,True,4,lun-jue,0.015,False
+16,Chucrut,kg,3500,True,20,semanal,0.779,False
+17,Salsa americana,kg,3000,True,20,semanal,0.573,False
+18,Mayonesa,kg,3800,True,25,semanal,1.984,False
+19,Harina,kg,1000,False,180,semanal,3.609,False
+20,Manteca,kg,3500,False,90,semanal,0.451,False
+21,Polvos de hornear,kg,6000,False,365,semanal,0.09,False
+22,Sal,kg,600,False,999,semanal,0.195,False
+23,Aceite vegetal,L,2200,False,365,semanal,1.808,False
+24,Papas prefritas congeladas,kg,2800,False,180,semanal,16.835,False
+25,Lata cola 350 ml,u,550,False,270,semanal,28.18,False
+26,Lata cola zero 350 ml,u,550,False,270,semanal,17.905,False
+27,Lata naranja 350 ml,u,550,False,270,semanal,10.222,False
+28,Botella cola 591 ml,u,850,False,270,semanal,12.793,False
+29,Botella cola zero 591 ml,u,850,False,270,semanal,7.704,False
+30,"Botella cola 1,5 L",u,1500,False,270,semanal,3.84,False
+31,Agua mineral 500 ml,u,400,False,365,semanal,10.258,False
+32,Frutilla,kg,3000,True,3,lun-mie-vie,1.149,True
+33,Azúcar,kg,1200,False,999,semanal,0.153,False

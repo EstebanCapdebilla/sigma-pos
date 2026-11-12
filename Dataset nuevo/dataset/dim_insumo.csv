@@ -1,0 +1,31 @@
+insumo_id,nombre,unidad_medida,costo_unitario,stock_minimo,vida_util_dias,es_perecible,es_critico
+INS-001,Pan frica para churrasco,u,320,7.000,2,true,true
+INS-002,Pan de completo,u,170,10.000,2,true,true
+INS-003,Pan de hamburguesa,u,290,7.000,3,true,true
+INS-004,Churrasca sureña,u,250,7.000,2,true,true
+INS-005,Posta laminada de vacuno,kg,10900,4.000,5,true,true
+INS-006,Hamburguesa de vacuno 120 g,u,780,100.000,90,true,true
+INS-007,Vienesa,u,230,120.000,30,true,true
+INS-008,Palta Hass,kg,4380,4.000,6,true,true
+INS-009,Tomate,kg,1680,4.000,7,true,true
+INS-010,Lechuga,kg,2140,0.100,4,true,false
+INS-011,Cebolla,kg,1070,1.000,21,true,false
+INS-012,Cilantro,kg,5180,0.100,4,true,false
+INS-013,Ají verde,kg,4380,0.100,8,true,false
+INS-014,Porotos verdes congelados,kg,3510,2.500,120,true,true
+INS-015,Chucrut,kg,3010,1.000,20,true,false
+INS-016,Queso gauda laminado,kg,8810,3.000,18,true,true
+INS-017,Tocino laminado,kg,9540,1.000,20,true,true
+INS-018,Mayonesa,kg,3710,6.000,60,true,true
+INS-019,Salsa americana,kg,2850,1.000,90,true,false
+INS-020,Papas prefritas congeladas,kg,2280,35.000,180,true,true
+INS-021,Aceite vegetal,L,2150,5.000,180,false,true
+INS-022,Frutilla congelada,kg,3640,5.000,120,true,true
+INS-023,Azúcar,kg,1220,1.000,365,false,false
+INS-024,Bebida cola lata 350 ml,u,650,72.000,180,false,true
+INS-025,Bebida cola zero lata 350 ml,u,680,48.000,180,false,true
+INS-026,Bebida naranja lata 350 ml,u,650,24.000,180,false,true
+INS-027,Bebida cola 591 ml,u,920,36.000,150,false,true
+INS-028,Bebida cola zero 591 ml,u,870,24.000,150,false,true
+INS-029,"Bebida cola 1,5 L",u,1570,12.000,150,false,true
+INS-030,Agua mineral 500 ml,u,480,24.000,365,false,true

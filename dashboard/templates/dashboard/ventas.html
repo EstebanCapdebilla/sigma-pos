@@ -1,0 +1,158 @@
+{% extends 'dashboard/base.html' %}
+{% comment %}
+  Página de Ventas: cifras del periodo, venta diaria, horarios, productos y formas de pago.
+  Los datos llegan desde la función ventas() de dashboard/views.py.
+{% endcomment %}
+
+{% block titulo %}Ventas{% endblock %}
+
+{% block contenido %}
+    <h1>Ventas</h1>
+
+    {# Aviso cuando la base todavía no tiene ventas. #}
+    {% if sin_datos %}
+        <section class="tarjeta"><p>Todavía no hay ventas para mostrar.</p></section>
+    {% else %}
+        <p class="subtitulo">Del {{ desde|date:"j \d\e F \d\e Y" }} al {{ hasta|date:"j \d\e F \d\e Y" }}</p>
+
+        {# ---------- Filtro de fechas: se envía como parte de la dirección, sin guardar nada ---------- #}
+        <section class="tarjeta filtro-fechas" aria-label="Filtro de fechas">
+            <nav class="dias-semana" aria-label="Periodos rápidos">
+                {% for dias, nombre in periodos %}
+                    <a class="periodo" href="?dias={{ dias }}" {% if dias_elegidos == dias %}aria-current="true"{% endif %}>{{ nombre }}</a>
+                {% endfor %}
+            </nav>
+            <form method="get" class="rango-fechas">
+                <label>Desde <input type="date" name="desde" value="{{ desde|date:'Y-m-d' }}" min="{{ primera|date:'Y-m-d' }}" max="{{ ultima|date:'Y-m-d' }}"></label>
+                <label>Hasta <input type="date" name="hasta" value="{{ hasta|date:'Y-m-d' }}" min="{{ primera|date:'Y-m-d' }}" max="{{ ultima|date:'Y-m-d' }}"></label>
+                <button type="submit" class="boton">Aplicar</button>
+            </form>
+        </section>
+
+        {# ---------- Cuatro cifras del periodo ---------- #}
+        <section class="tarjetas" aria-label="Cifras del periodo">
+            <article class="tarjeta">
+                <h2>Ventas del periodo</h2>
+                <p class="cifra">${{ total }}</p>
+                {% if cambio is None %}
+                    <p class="detalle">Sin periodo anterior para comparar</p>
+                {% elif igual %}
+                    <p class="detalle">Igual que los {{ largo }} días anteriores</p>
+                {% elif sube %}
+                    <p class="detalle bien">↑ {{ cambio|floatformat:0 }} % más que los {{ largo }} días anteriores</p>
+                {% else %}
+                    <p class="detalle mal">↓ {{ cambio|floatformat:0 }} % menos que los {{ largo }} días anteriores</p>
+                {% endif %}
+            </article>
+            <article class="tarjeta"><h2>Venta promedio por día</h2><p class="cifra">${{ promedio_diario }}</p></article>
+            <article class="tarjeta"><h2>Tickets</h2><p class="cifra">{{ tickets }}</p></article>
+            <article class="tarjeta"><h2>Ticket promedio</h2><p class="cifra">${{ ticket_promedio }}</p></article>
+        </section>
+
+        {# ---------- Venta de cada día, con los feriados marcados ---------- #}
+        <section class="tarjeta seccion-ventas">
+            <h2 class="titulo-seccion">Venta por día</h2>
+            <div class="grafico"><canvas id="grafico-dia" role="img" aria-label="Venta en pesos de cada día del periodo"></canvas></div>
+            <p class="ayuda">Los puntos marcan feriados.</p>
+        </section>
+
+        {# ---------- Patrones para planificar turnos y preparación ---------- #}
+        <div class="dos-columnas">
+            <section class="tarjeta">
+                <h2 class="titulo-seccion">Tickets por hora</h2>
+                <div class="grafico grafico-medio"><canvas id="grafico-hora" role="img" aria-label="Cantidad de tickets por hora del día"></canvas></div>
+            </section>
+            <section class="tarjeta">
+                <h2 class="titulo-seccion">Venta promedio por día de la semana</h2>
+                <div class="grafico grafico-medio"><canvas id="grafico-semana" role="img" aria-label="Venta promedio en pesos por día de la semana"></canvas></div>
+            </section>
+            <section class="tarjeta">
+                <h2 class="titulo-seccion">Venta por categoría</h2>
+                <div class="grafico grafico-medio"><canvas id="grafico-categorias" role="img" aria-label="Venta en pesos por categoría de producto"></canvas></div>
+            </section>
+            <section class="tarjeta">
+                <h2 class="titulo-seccion">Formas de pago</h2>
+                <table class="tabla-simple">
+                    <thead><tr><th>Forma de pago</th><th class="numero">Tickets</th><th class="numero">Venta</th><th class="numero">%</th></tr></thead>
+                    <tbody>
+                        {% for m in metodos %}
+                            <tr><td>{{ m.nombre }}</td><td class="numero">{{ m.tickets }}</td><td class="numero">${{ m.total }}</td><td class="numero">{{ m.porcentaje|floatformat:0 }} %</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        </div>
+
+        {# ---------- Productos que más venden ---------- #}
+        <section class="tarjeta seccion-ventas">
+            <h2 class="titulo-seccion">Los 10 productos que más venden</h2>
+            <table class="tabla-simple">
+                <thead><tr><th>Producto</th><th class="numero">Unidades</th><th class="numero">Venta</th></tr></thead>
+                <tbody>
+                    {% for p in productos %}
+                        <tr><td>{{ p.producto__nombre }}</td><td class="numero">{{ p.unidades }}</td><td class="numero">${{ p.total }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    {% endif %}
+{% endblock %}
+
+{% block scripts %}
+    {% if not sin_datos %}
+        {{ grafico|json_script:"datos-graficos" }}
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script>
+            // Todos los gráficos muestran una sola serie, por eso usan un solo color y no llevan leyenda.
+            const COLOR = '#A8481F', GRILLA = '#EADCC8';
+            const datos = JSON.parse(document.getElementById('datos-graficos').textContent);
+            const pesos = v => '$' + Math.round(v).toLocaleString('es-CL');
+
+            // Gráfico de línea: venta de cada día
+            new Chart(document.getElementById('grafico-dia'), {
+                type: 'line',
+                data: {
+                    labels: datos.dia.etiquetas,
+                    datasets: [{
+                        data: datos.dia.valores, borderColor: COLOR, backgroundColor: COLOR, borderWidth: 2, tension: 0.15,
+                        pointRadius: datos.dia.feriados.map(f => f ? 5 : 0), pointHoverRadius: 5
+                    }]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: {
+                            label: c => pesos(c.parsed.y),
+                            afterLabel: c => datos.dia.feriados[c.dataIndex]
+                        } }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } },
+                        y: { beginAtZero: true, grid: { color: GRILLA }, ticks: { callback: pesos } }
+                    }
+                }
+            });
+
+            // Crea un gráfico de barras; "horizontal" sirve para nombres largos
+            function barras(id, serie, formato, horizontal) {
+                const eje = { beginAtZero: true, grid: { color: GRILLA }, ticks: { callback: formato } };
+                const categorias = { grid: { display: false } };
+                new Chart(document.getElementById(id), {
+                    type: 'bar',
+                    data: { labels: serie.etiquetas, datasets: [{ data: serie.valores, backgroundColor: COLOR, borderRadius: 4, maxBarThickness: 28 }] },
+                    options: {
+                        indexAxis: horizontal ? 'y' : 'x',
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => formato(horizontal ? c.parsed.x : c.parsed.y) } } },
+                        scales: horizontal ? { x: eje, y: categorias } : { x: categorias, y: eje }
+                    }
+                });
+            }
+            barras('grafico-hora', datos.hora, v => Math.round(v).toLocaleString('es-CL'));
+            barras('grafico-semana', datos.semana, pesos);
+            barras('grafico-categorias', datos.categorias, pesos, true);
+        </script>
+    {% endif %}
+{% endblock %}

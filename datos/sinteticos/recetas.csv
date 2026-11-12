@@ -1,0 +1,97 @@
+producto_id,producto,insumo_id,insumo,cantidad_por_unidad,unidad,cantidad_g_ml
+1,Churrasco italiano,1,Pan frica,1.0,u,1 u
+1,Churrasco italiano,5,Carne de vacuno en lámina,0.12,kg,120 g
+1,Churrasco italiano,9,Palta hass,0.06,kg,60 g
+1,Churrasco italiano,10,Tomate,0.05,kg,50 g
+1,Churrasco italiano,18,Mayonesa,0.02,kg,20 g
+1,Churrasco italiano,23,Aceite vegetal,0.005,L,5 ml
+2,Churrasco luco,1,Pan frica,1.0,u,1 u
+2,Churrasco luco,5,Carne de vacuno en lámina,0.12,kg,120 g
+2,Churrasco luco,8,Queso laminado,0.04,kg,40 g
+2,Churrasco luco,23,Aceite vegetal,0.005,L,5 ml
+3,Churrasco chacarero,1,Pan frica,1.0,u,1 u
+3,Churrasco chacarero,5,Carne de vacuno en lámina,0.12,kg,120 g
+3,Churrasco chacarero,12,Porotos verdes,0.06,kg,60 g
+3,Churrasco chacarero,10,Tomate,0.05,kg,50 g
+3,Churrasco chacarero,13,Ají verde,0.005,kg,5 g
+3,Churrasco chacarero,18,Mayonesa,0.015,kg,15 g
+3,Churrasco chacarero,23,Aceite vegetal,0.005,L,5 ml
+4,Completo italiano,2,Pan de completo,1.0,u,1 u
+4,Completo italiano,4,Vienesa,1.0,u,1 u
+4,Completo italiano,9,Palta hass,0.05,kg,50 g
+4,Completo italiano,10,Tomate,0.04,kg,40 g
+4,Completo italiano,18,Mayonesa,0.02,kg,20 g
+5,Completo dinámico,2,Pan de completo,1.0,u,1 u
+5,Completo dinámico,4,Vienesa,1.0,u,1 u
+5,Completo dinámico,9,Palta hass,0.04,kg,40 g
+5,Completo dinámico,10,Tomate,0.035,kg,35 g
+5,Completo dinámico,16,Chucrut,0.025,kg,25 g
+5,Completo dinámico,17,Salsa americana,0.02,kg,20 g
+5,Completo dinámico,18,Mayonesa,0.02,kg,20 g
+6,Completo clásico,2,Pan de completo,1.0,u,1 u
+6,Completo clásico,4,Vienesa,1.0,u,1 u
+6,Completo clásico,10,Tomate,0.04,kg,40 g
+6,Completo clásico,16,Chucrut,0.03,kg,30 g
+6,Completo clásico,17,Salsa americana,0.02,kg,20 g
+6,Completo clásico,18,Mayonesa,0.02,kg,20 g
+7,Hamburguesa clásica,3,Pan de hamburguesa,1.0,u,1 u
+7,Hamburguesa clásica,6,Carne molida,0.15,kg,150 g
+7,Hamburguesa clásica,8,Queso laminado,0.02,kg,20 g
+7,Hamburguesa clásica,11,Lechuga,0.02,kg,20 g
+7,Hamburguesa clásica,10,Tomate,0.03,kg,30 g
+7,Hamburguesa clásica,18,Mayonesa,0.015,kg,15 g
+7,Hamburguesa clásica,23,Aceite vegetal,0.005,L,5 ml
+8,Hamburguesa italiana,3,Pan de hamburguesa,1.0,u,1 u
+8,Hamburguesa italiana,6,Carne molida,0.15,kg,150 g
+8,Hamburguesa italiana,9,Palta hass,0.05,kg,50 g
+8,Hamburguesa italiana,10,Tomate,0.04,kg,40 g
+8,Hamburguesa italiana,18,Mayonesa,0.02,kg,20 g
+8,Hamburguesa italiana,23,Aceite vegetal,0.005,L,5 ml
+9,Hamburguesa doble queso tocino,3,Pan de hamburguesa,1.0,u,1 u
+9,Hamburguesa doble queso tocino,6,Carne molida,0.3,kg,300 g
+9,Hamburguesa doble queso tocino,8,Queso laminado,0.04,kg,40 g
+9,Hamburguesa doble queso tocino,7,Tocino,0.04,kg,40 g
+9,Hamburguesa doble queso tocino,18,Mayonesa,0.015,kg,15 g
+9,Hamburguesa doble queso tocino,23,Aceite vegetal,0.008,L,8 ml
+10,Churrasca con palta,19,Harina,0.08,kg,80 g
+10,Churrasca con palta,20,Manteca,0.01,kg,10 g
+10,Churrasca con palta,21,Polvos de hornear,0.002,kg,2 g
+10,Churrasca con palta,22,Sal,0.001,kg,1 g
+10,Churrasca con palta,9,Palta hass,0.05,kg,50 g
+11,Churrasca con queso,19,Harina,0.08,kg,80 g
+11,Churrasca con queso,20,Manteca,0.01,kg,10 g
+11,Churrasca con queso,21,Polvos de hornear,0.002,kg,2 g
+11,Churrasca con queso,22,Sal,0.001,kg,1 g
+11,Churrasca con queso,8,Queso laminado,0.03,kg,30 g
+12,Churrasca palta queso,19,Harina,0.08,kg,80 g
+12,Churrasca palta queso,20,Manteca,0.01,kg,10 g
+12,Churrasca palta queso,21,Polvos de hornear,0.002,kg,2 g
+12,Churrasca palta queso,22,Sal,0.001,kg,1 g
+12,Churrasca palta queso,9,Palta hass,0.04,kg,40 g
+12,Churrasca palta queso,8,Queso laminado,0.025,kg,25 g
+13,Churrasca con pebre,19,Harina,0.08,kg,80 g
+13,Churrasca con pebre,20,Manteca,0.01,kg,10 g
+13,Churrasca con pebre,21,Polvos de hornear,0.002,kg,2 g
+13,Churrasca con pebre,22,Sal,0.001,kg,1 g
+13,Churrasca con pebre,10,Tomate,0.03,kg,30 g
+13,Churrasca con pebre,14,Cebolla,0.015,kg,15 g
+13,Churrasca con pebre,15,Cilantro,0.003,kg,3 g
+13,Churrasca con pebre,13,Ají verde,0.003,kg,3 g
+14,Papas fritas chicas,24,Papas prefritas congeladas,0.2,kg,200 g
+14,Papas fritas chicas,23,Aceite vegetal,0.02,L,20 ml
+14,Papas fritas chicas,22,Sal,0.002,kg,2 g
+15,Papas fritas medianas,24,Papas prefritas congeladas,0.35,kg,350 g
+15,Papas fritas medianas,23,Aceite vegetal,0.03,L,30 ml
+15,Papas fritas medianas,22,Sal,0.003,kg,3 g
+16,Papas fritas familiares,24,Papas prefritas congeladas,0.6,kg,600 g
+16,Papas fritas familiares,23,Aceite vegetal,0.05,L,50 ml
+16,Papas fritas familiares,22,Sal,0.005,kg,5 g
+17,Bebida cola lata 350 ml,25,Lata cola 350 ml,1.0,u,1 u
+18,Bebida cola zero lata 350 ml,26,Lata cola zero 350 ml,1.0,u,1 u
+19,Bebida naranja lata 350 ml,27,Lata naranja 350 ml,1.0,u,1 u
+20,Bebida cola 591 ml,28,Botella cola 591 ml,1.0,u,1 u
+21,Bebida cola zero 591 ml,29,Botella cola zero 591 ml,1.0,u,1 u
+22,"Bebida cola 1,5 L",30,"Botella cola 1,5 L",1.0,u,1 u
+23,Agua mineral 500 ml,31,Agua mineral 500 ml,1.0,u,1 u
+24,Jugo natural de frutilla 500 ml,32,Frutilla,0.15,kg,150 g
+24,Jugo natural de frutilla 500 ml,33,Azúcar,0.02,kg,20 g

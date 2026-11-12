@@ -1,0 +1,122 @@
+{% extends 'dashboard/base.html' %}
+{% comment %}
+  Página de Inicio: lo primero que ve el administrador.
+  Los datos llegan desde la función inicio() de dashboard/views.py.
+{% endcomment %}
+
+{% block titulo %}Resumen del local{% endblock %}
+
+{% block contenido %}
+
+    <h1>Resumen del local</h1>
+
+    {# Aviso cuando la base analítica todavía no tiene ventas. #}
+    {% if sin_datos %}
+        <section class="tarjeta">
+            <p>Todavía no hay datos para mostrar. Vuelve cuando se hayan cargado las primeras ventas.</p>
+        </section>
+    {% else %}
+        <p class="subtitulo">Datos hasta el {{ fecha_ref|date:"l j \d\e F" }}</p>
+
+        {# ---------- Cuatro tarjetas con las cifras clave ---------- #}
+        <section class="tarjetas" aria-label="Cifras clave">
+
+            {# Tarjeta 1: ventas del último día contra el mismo día de la semana anterior. #}
+            <article class="tarjeta">
+                <h2>Ventas del {{ fecha_ref|date:"l j" }}</h2>
+                <p class="cifra">${{ ventas.total }}</p>
+                {% if ventas.cambio is None %}
+                    <p class="detalle">Sin ventas el {{ ventas.fecha_anterior|date:"l j" }} para comparar</p>
+                {% elif ventas.igual %}
+                    <p class="detalle">Igual que el {{ ventas.fecha_anterior|date:"l j" }}</p>
+                {% elif ventas.sube %}
+                    <p class="detalle bien">↑ {{ ventas.cambio|floatformat:0 }} % más que el {{ ventas.fecha_anterior|date:"l j" }}</p>
+                {% else %}
+                    <p class="detalle mal">↓ {{ ventas.cambio|floatformat:0 }} % menos que el {{ ventas.fecha_anterior|date:"l j" }}</p>
+                {% endif %}
+            </article>
+
+            {# Tarjeta 2: merma del mes. Aquí bajar es bueno, por eso los colores van al revés que en ventas. #}
+            <article class="tarjeta">
+                <h2>Merma de {{ fecha_ref|date:"F" }}</h2>
+                <p class="cifra">${{ merma.total }}</p>
+                <p class="ayuda">Lo que se perdió por vencimiento o daño</p>
+                {% if merma.igual %}
+                    <p class="detalle">Igual que en los mismos días de {{ merma.mes_anterior|date:"F" }}</p>
+                {% elif merma.bajo %}
+                    <p class="detalle bien">↓ ${{ merma.diferencia }} menos que en los mismos días de {{ merma.mes_anterior|date:"F" }}</p>
+                {% else %}
+                    <p class="detalle mal">↑ ${{ merma.diferencia }} más que en los mismos días de {{ merma.mes_anterior|date:"F" }}</p>
+                {% endif %}
+            </article>
+
+            {# Tarjeta 3: cuántos insumos importantes hay que comprar, con enlace a la página de Compras. #}
+            <article class="tarjeta">
+                <h2>Insumos por comprar</h2>
+                <p class="cifra">{{ compras.por_comprar }} de {{ compras.total }}</p>
+                <p class="ayuda">Para los próximos {{ horizonte }} días</p>
+                <p class="detalle"><a href="{% url 'dashboard:sugerencias' %}">Ver qué comprar →</a></p>
+            </article>
+
+            {# Tarjeta 4: cuánto se equivoca el pronóstico, comparado con una forma simple de estimar. #}
+            <article class="tarjeta">
+                <h2>Error del pronóstico</h2>
+                {% if error %}
+                    <p class="cifra">{{ error.error|floatformat:1 }} %</p>
+                    <p class="ayuda">Repetir la semana pasada fallaría {{ error.referencia|floatformat:1 }} %</p>
+                    {% if error.cumple %}
+                        <p class="detalle bien">✓ Dentro de la meta (menos de {{ error.meta }} %)</p>
+                    {% else %}
+                        <p class="detalle mal">✗ Sobre la meta (menos de {{ error.meta }} %)</p>
+                    {% endif %}
+                {% else %}
+                    <p class="ayuda">Aún no se ha evaluado el pronóstico</p>
+                {% endif %}
+            </article>
+        </section>
+
+        {# ---------- Avisos: insumos bajo el mínimo o que se acaban pronto ---------- #}
+        <section class="tarjeta" aria-labelledby="titulo-avisos">
+            <div class="fila-titulo">
+                <h2 id="titulo-avisos" class="titulo-seccion">Requieren atención</h2>
+                <a href="{% url 'dashboard:sugerencias' %}">Ir a Compras →</a>
+            </div>
+            {% if alertas %}
+                <ul class="avisos">
+                    {% for a in alertas %}
+                        <li class="aviso">
+                            {# La etiqueta dice el nivel con palabras: no depende solo del color. #}
+                            <span class="etiqueta {{ a.nivel }}">{% if a.nivel == 'urgente' %}Urgente{% else %}Atención{% endif %}</span>
+                            <div class="aviso-texto">
+                                {# El nombre abre el detalle de ese insumo en la página de Compras. #}
+                                <strong><a href="{% url 'dashboard:sugerencias' %}?insumo={{ a.insumo_id }}#detalle">{{ a.nombre }}</a></strong>
+                                <span>{{ a.mensaje }}</span>
+                            </div>
+                            <div class="aviso-numeros">
+                                <span>Tienes {{ a.stock|floatformat:1 }} {{ a.unidad }} · mínimo {{ a.minimo|floatformat:1 }} {{ a.unidad }}</span>
+                                <strong>Comprar {{ a.comprar|floatformat:1 }} {{ a.unidad }}</strong>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="bien">✓ Todo en orden: ningún insumo requiere atención.</p>
+            {% endif %}
+        </section>
+
+        {# ---------- Estado de los datos: para saber si la información está al día ---------- #}
+        <footer class="estado-datos">
+            <strong>Estado de los datos:</strong>
+            {% if ultimo_etl %}
+                última actualización el {{ ultimo_etl.inicio|date:"j \d\e F, H:i" }},
+                {% if ultimo_etl.estado == 'OK' %}sin problemas{% else %}<span class="mal">con problemas</span>{% endif %}
+            {% else %}
+                sin actualizaciones registradas
+            {% endif %}
+            {% if ultima_proyeccion %}
+                · última proyección el {{ ultima_proyeccion|date:"j \d\e F, H:i" }}
+            {% endif %}
+        </footer>
+    {% endif %}
+
+{% endblock %}

@@ -1,0 +1,42 @@
+{% comment %}
+  Plantilla base: el marco común de las páginas (encabezado, menú y estilos).
+  Las demás páginas la reutilizan con {% extends %} y solo rellenan los "block".
+{% endcomment %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SIGMA - {% block titulo %}{% endblock %}</title>
+    {# Archivo de estilos: dashboard/static/dashboard/estilos.css #}
+    <link rel="stylesheet" href="{% static 'dashboard/estilos.css' %}">
+    <link rel="icon" type="image/svg+xml" href="{% static 'dashboard/logo/sigma-icono.svg' %}">
+</head>
+<body>
+
+    {# Encabezado con el nombre del sistema y el menú. Se agregará un enlace por cada apartado nuevo. #}
+    <header class="encabezado">
+        <a class="marca" href="{% url 'dashboard:inicio' %}"><img src="{% static 'dashboard/logo/sigma-logo-claro.svg' %}" alt="SIGMA" width="130" height="33"></a>
+        <nav class="menu" aria-label="Menú principal">
+            <a href="{% url 'dashboard:inicio' %}" {% if request.resolver_match.url_name == 'inicio' %}aria-current="page"{% endif %}>Inicio</a>
+            <a href="{% url 'dashboard:sugerencias' %}" {% if request.resolver_match.url_name == 'sugerencias' %}aria-current="page"{% endif %}>Compras</a>
+            <a href="{% url 'dashboard:inventario' %}" {% if request.resolver_match.url_name == 'inventario' %}aria-current="page"{% endif %}>Inventario</a>
+            <a href="{% url 'dashboard:ventas' %}" {% if request.resolver_match.url_name == 'ventas' %}aria-current="page"{% endif %}>Ventas</a>
+        </nav>
+    </header>
+
+    {# Aquí entra el contenido propio de cada página. #}
+    <main class="contenido">
+        {# Avisos breves después de guardar algo, como "Cantidad guardada". #}
+        {% for mensaje in messages %}
+            <p class="mensaje {{ mensaje.tags }}" role="status">{{ mensaje }}</p>
+        {% endfor %}
+        {% block contenido %}{% endblock %}
+    </main>
+
+    {# Las páginas que necesitan código JavaScript, como un gráfico, lo agregan aquí. #}
+    {% block scripts %}{% endblock %}
+
+</body>
+</html>

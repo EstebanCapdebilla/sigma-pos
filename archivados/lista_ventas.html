@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Verificación de Ventas - Data Warehouse</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f6f9; color: #333; }
+        h1 { color: #2c3e50; }
+        .ticket-card { background: #fff; padding: 15px; margin-bottom: 15px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .ticket-header { font-weight: bold; font-size: 1.1em; border-bottom: 1px solid #eee; padding-bottom: 5px; margin-bottom: 10px; display: flex; justify-content: space-between; }
+        table { width: 100%; border-collapse: collapse; margin-top: 5px; }
+        th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f0f0f0; font-size: 0.95em; }
+        th { background-color: #fafafa; color: #555; }
+        .total { text-align: right; font-weight: bold; margin-top: 8px; }
+    </style>
+</head>
+<body>
+
+    <h1>Historial de Ventas (Data Warehouse)</h1>
+
+    {% if ventas %}
+        {% for venta in ventas %}
+            <div class="ticket-card">
+                <div class="ticket-header">
+                    <span>Ticket: {{ venta.ticket_name }}</span>
+                    <span>Fecha: {{ venta.fecha_venta|date:"Y-m-d H:i" }}</span>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Producto</th>
+                            <th>Cantidad</th>
+                            <th>Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in venta.items.all %}
+                            <tr>
+                                <td>{{ item.nombre_producto }}</td>
+                                <td>{{ item.cantidad }}</td>
+                                <td>${{ item.subtotal }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <div class="total">Total Ticket: ${{ venta.total_venta }}</div>
+            </div>
+        {% endfor %}
+    {% else %}
+        <p>No hay registros de ventas almacenados en la base de datos todavía.</p>
+    {% endif %}
+
+</body>
+</html>
