@@ -7,3 +7,6 @@ staticfiles/
 
 # Base de demostración del rediseño (datos inventados)
 demo_rediseno.sqlite3
+
+# Respaldos de las bases (se descargan de la Release, no van en el repositorio)
+bases/
