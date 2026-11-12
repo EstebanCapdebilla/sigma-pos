@@ -1,0 +1,12 @@
+# SOLO para probar el modo servidor en el PC (Windows + Docker Desktop) sin chocar con los
+# contenedores de siempre (sigma-odoo19), que ya usan los puertos 8019 y 5434.
+# En el servidor de AWS este archivo NO se usa. Ver "Probar en el PC" en despliegue/MANUAL_AWS.md.
+#   web  -> http://127.0.0.1:8080
+#   odoo -> http://127.0.0.1:18069
+services:
+  odoo:
+    ports: !override ["127.0.0.1:18069:8069"]
+  db_django:
+    ports: !reset []
+  web:
+    ports: !override ["127.0.0.1:8080:8000"]

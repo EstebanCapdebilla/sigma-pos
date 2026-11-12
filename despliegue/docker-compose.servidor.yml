@@ -1,0 +1,54 @@
+# Servicios extra para el servidor de demostración (por ejemplo, una EC2 Ubuntu en AWS).
+# Se suma al docker-compose.yml de la raíz, que no cambia:
+#
+#     docker compose -f docker-compose.yml -f despliegue/docker-compose.servidor.yml up -d --build
+#
+# Queda así:
+#   - web       el dashboard de SIGMA en el puerto 80 (http://IP-DEL-SERVIDOR)
+#   - odoo      además de 127.0.0.1:8019, se publica en el puerto 8069 (http://IP-DEL-SERVIDOR:8069)
+#   - pipeline  ETL + proyección; no queda corriendo: lo lanza despliegue/correr_pipeline.sh (a mano o con cron)
+#   - las bases de datos siguen sin puerto público
+#
+# Usa el mismo archivo .env de la raíz. Dentro de Docker las bases y Odoo se encuentran por el nombre
+# del servicio, por eso aquí se reemplazan WAREHOUSE_HOST, WAREHOUSE_PORT y ODOO_URL.
+# Es una demostración: va por http, sin certificado.
+
+x-sigma: &sigma
+  image: sigma-web
+  build:
+    context: .
+    dockerfile: despliegue/Dockerfile
+  env_file: .env
+  environment:
+    WAREHOUSE_HOST: db_django
+    WAREHOUSE_PORT: "5432"
+    ODOO_URL: http://odoo:8069
+  depends_on:
+    - db_django
+
+services:
+  odoo:
+    ports:
+      - "8069:8069"
+
+  web:
+    <<: *sigma
+    restart: unless-stopped
+    ports:
+      - "80:8000"
+    volumes:
+      - sigma_logs:/app/logs
+
+  pipeline:
+    <<: *sigma
+    profiles: ["pipeline"]  # no arranca con "up": se usa con "run" (ver correr_pipeline.sh)
+    depends_on:
+      - db_django
+      - odoo
+    volumes:
+      - sigma_logs:/app/logs
+    # Por defecto: datos desde Odoo y proyección rápida (correr_pipeline.sh --completo agrega la validación)
+    command: ["sh", "-c", "python scripts/etl_sincronizador.py && python scripts/proyeccion_bd.py --rapido"]
+
+volumes:
+  sigma_logs:
