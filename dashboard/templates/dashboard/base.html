@@ -17,7 +17,8 @@
     <link rel="stylesheet" href="{% static 'dashboard/estilos.css' %}">
     <link rel="icon" type="image/svg+xml" href="{% static 'dashboard/logo/sigma-icono.svg' %}">
 </head>
-<body>
+{# La cookie sigma_lateral la escribe sigma.js al ocultar el menú: así la página carga ya sin él. #}
+<body{% if request.COOKIES.sigma_lateral == 'oculto' %} class="lateral-oculto"{% endif %}>
 
 {# ---------- Íconos: se dibujan una vez y se reutilizan con <use href="#i-..."> ---------- #}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">

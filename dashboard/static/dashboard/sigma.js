@@ -17,18 +17,40 @@
     const $ = (sel, raiz) => (raiz || document).querySelector(sel);
     const $$ = (sel, raiz) => Array.from((raiz || document).querySelectorAll(sel));
 
-    /* ---------- Menú lateral en celular ---------- */
+    /* ---------- Menú lateral ----------
+       En computador, el botón oculta o muestra el menú y lo recuerda en la cookie sigma_lateral
+       (base.html la lee para que la página cargue ya con el menú como se dejó).
+       En celular, el botón abre el menú encima de la página. */
+    const esCelular = window.matchMedia('(max-width: 900px)');
+
     function iniciarMenu() {
         const boton = $('.boton-menu');
         if (!boton) return;
+        const actualizarBoton = () => {
+            const visible = esCelular.matches
+                ? document.body.classList.contains('menu-abierto')
+                : !document.body.classList.contains('lateral-oculto');
+            boton.setAttribute('aria-expanded', visible);
+            boton.setAttribute('aria-label', visible ? 'Ocultar menú' : 'Mostrar menú');
+            boton.setAttribute('data-tip', visible ? 'Ocultar menú' : 'Mostrar menú');
+        };
+        actualizarBoton();
+        esCelular.addEventListener('change', actualizarBoton);
         boton.addEventListener('click', () => {
-            const abierto = document.body.classList.toggle('menu-abierto');
-            boton.setAttribute('aria-expanded', abierto);
+            if (esCelular.matches) {
+                document.body.classList.toggle('menu-abierto');
+            } else {
+                const oculto = document.body.classList.toggle('lateral-oculto');
+                document.cookie = 'sigma_lateral=' + (oculto ? 'oculto' : 'visible') + '; path=/; max-age=31536000; SameSite=Lax';
+                // Los gráficos se reajustan al nuevo ancho cuando termina la animación
+                setTimeout(() => window.dispatchEvent(new Event('resize')), 260);
+            }
+            actualizarBoton();
         });
         document.addEventListener('click', e => {
             if (document.body.classList.contains('menu-abierto') && !e.target.closest('.lateral, .boton-menu')) {
                 document.body.classList.remove('menu-abierto');
-                boton.setAttribute('aria-expanded', 'false');
+                actualizarBoton();
             }
         });
     }
@@ -298,8 +320,12 @@
         d.plugins.tooltip.titleFont = { weight: '700', size: 13 };
         d.plugins.tooltip.bodyFont = { size: 12 };
         d.plugins.tooltip.displayColors = false;
+        // Leyenda: el punto mide boxHeight y el texto empieza después de boxWidth;
+        // boxWidth más ancho que el punto deja aire entre el color y la palabra.
         d.plugins.legend.labels.usePointStyle = true;
-        d.plugins.legend.labels.boxWidth = 8;
+        d.plugins.legend.labels.boxHeight = 9;
+        d.plugins.legend.labels.boxWidth = 14;
+        d.plugins.legend.labels.padding = 18;
     }
 
     // Degradado vertical bajo una línea
