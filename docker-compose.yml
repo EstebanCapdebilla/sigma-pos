@@ -2,9 +2,13 @@
 # Levantar desde la carpeta del proyecto con:  docker compose up -d
 # Detener sin perder datos con:                docker compose stop
 #
+# Las contraseñas se leen del archivo .env de esta carpeta (Docker lo carga solo).
+# Ojo: PostgreSQL usa POSTGRES_PASSWORD solo al crear la base la primera vez; cambiarla
+# en .env no cambia la clave de una base ya creada (hay que hacerlo con ALTER USER).
+#
 # "name" fija el nombre del proyecto en Docker. Debe seguir siendo sigma-odoo19 para
 # reutilizar los contenedores y volúmenes (datos) existentes; si se cambia, Docker
-# crearía bases nuevas y vacías. La configuración de Odoo 16 está en respaldos/.
+# crearía bases nuevas y vacías.
 name: sigma-odoo19
 
 services:
@@ -12,8 +16,8 @@ services:
     image: postgres:15
     restart: unless-stopped
     environment:
-      - POSTGRES_USER=odoo
-      - POSTGRES_PASSWORD=odoo
+      - POSTGRES_USER=${ODOO_DB_USER:?Falta ODOO_DB_USER en .env}
+      - POSTGRES_PASSWORD=${ODOO_DB_PASSWORD:?Falta ODOO_DB_PASSWORD en .env}
       - POSTGRES_DB=postgres
     volumes:
       - odoo19_db_data:/var/lib/postgresql/data
@@ -24,11 +28,11 @@ services:
     depends_on:
       - db_odoo
     ports:
-      - "127.0.0.1:8019:8069" # Odoo 19 en http://localhost:8019
+      - "127.0.0.1:8019:8069" # Odoo 19 en http://localhost:8019 (solo desde este computador)
     environment:
       - HOST=db_odoo
-      - USER=odoo
-      - PASSWORD=odoo
+      - USER=${ODOO_DB_USER}
+      - PASSWORD=${ODOO_DB_PASSWORD}
     volumes:
       - odoo19_web_data:/var/lib/odoo
 
@@ -36,11 +40,11 @@ services:
     image: postgres:15
     restart: unless-stopped
     environment:
-      - POSTGRES_USER=django_user
-      - POSTGRES_PASSWORD=django_password
-      - POSTGRES_DB=django_warehouse
+      - POSTGRES_USER=${WAREHOUSE_USER:?Falta WAREHOUSE_USER en .env}
+      - POSTGRES_PASSWORD=${WAREHOUSE_PASSWORD:?Falta WAREHOUSE_PASSWORD en .env}
+      - POSTGRES_DB=${WAREHOUSE_DB:-django_warehouse}
     ports:
-      - "127.0.0.1:5434:5432" # Base analítica; Django se conecta por este puerto
+      - "127.0.0.1:5434:5432" # Base analítica, solo desde este computador
     volumes:
       - odoo19_django_db_data:/var/lib/postgresql/data
 

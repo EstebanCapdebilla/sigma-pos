@@ -1,6 +1,7 @@
 {% comment %}
   Plantilla base: el marco común de las páginas (encabezado, menú y estilos).
   Las demás páginas la reutilizan con {% extends %} y solo rellenan los "block".
+  El menú muestra solo lo que el rol del usuario puede ver (dashboard/roles.py).
 {% endcomment %}
 {% load static %}
 <!DOCTYPE html>
@@ -9,33 +10,49 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SIGMA - {% block titulo %}{% endblock %}</title>
-    {# Archivo de estilos: dashboard/static/dashboard/estilos.css #}
     <link rel="stylesheet" href="{% static 'dashboard/estilos.css' %}">
     <link rel="icon" type="image/svg+xml" href="{% static 'dashboard/logo/sigma-icono.svg' %}">
 </head>
 <body>
 
-    {# Encabezado con el nombre del sistema y el menú. Se agregará un enlace por cada apartado nuevo. #}
     <header class="encabezado">
         <a class="marca" href="{% url 'dashboard:inicio' %}"><img src="{% static 'dashboard/logo/sigma-logo-claro.svg' %}" alt="SIGMA" width="130" height="33"></a>
-        <nav class="menu" aria-label="Menú principal">
-            <a href="{% url 'dashboard:inicio' %}" {% if request.resolver_match.url_name == 'inicio' %}aria-current="page"{% endif %}>Inicio</a>
-            <a href="{% url 'dashboard:sugerencias' %}" {% if request.resolver_match.url_name == 'sugerencias' %}aria-current="page"{% endif %}>Compras</a>
-            <a href="{% url 'dashboard:inventario' %}" {% if request.resolver_match.url_name == 'inventario' %}aria-current="page"{% endif %}>Inventario</a>
-            <a href="{% url 'dashboard:ventas' %}" {% if request.resolver_match.url_name == 'ventas' %}aria-current="page"{% endif %}>Ventas</a>
-        </nav>
+        {% if user.is_authenticated %}
+            <nav class="menu" aria-label="Menú principal">
+                {% with actual=request.resolver_match.url_name %}
+                    <a href="{% url 'dashboard:inicio' %}" {% if actual == 'inicio' %}aria-current="page"{% endif %}>Inicio</a>
+                    {% if puede_operar %}
+                        <a href="{% url 'dashboard:sugerencias' %}" {% if actual == 'sugerencias' %}aria-current="page"{% endif %}>Compras</a>
+                        <a href="{% url 'dashboard:inventario' %}" {% if actual == 'inventario' %}aria-current="page"{% endif %}>Inventario</a>
+                        <a href="{% url 'dashboard:mermas' %}" {% if actual == 'mermas' %}aria-current="page"{% endif %}>Mermas</a>
+                    {% endif %}
+                    {% if puede_admin %}
+                        <a href="{% url 'dashboard:ventas' %}" {% if actual == 'ventas' %}aria-current="page"{% endif %}>Ventas</a>
+                        <a href="{% url 'dashboard:bitacora' %}" {% if actual == 'bitacora' %}aria-current="page"{% endif %}>Bitácora</a>
+                    {% endif %}
+                {% endwith %}
+            </nav>
+            <div class="cuenta">
+                <span class="cuenta-nombre">{{ user.get_full_name|default:user.get_username }}<span class="cuenta-rol">{{ rol_usuario }}</span></span>
+                {% if user.is_staff %}<a href="{% url 'admin:index' %}">Usuarios</a>{% endif %}
+                <a href="{% url 'cambiar_clave' %}">Contraseña</a>
+                {# Cerrar sesión va por POST con token CSRF: un enlace de otro sitio no puede cerrarla. #}
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="boton-salir">Salir</button>
+                </form>
+            </div>
+        {% endif %}
     </header>
 
-    {# Aquí entra el contenido propio de cada página. #}
     <main class="contenido">
-        {# Avisos breves después de guardar algo, como "Cantidad guardada". #}
         {% for mensaje in messages %}
             <p class="mensaje {{ mensaje.tags }}" role="status">{{ mensaje }}</p>
         {% endfor %}
         {% block contenido %}{% endblock %}
     </main>
 
-    {# Las páginas que necesitan código JavaScript, como un gráfico, lo agregan aquí. #}
+    {# Las páginas con gráficos agregan aquí su código. Cada <script> lleva el nonce de la política de seguridad. #}
     {% block scripts %}{% endblock %}
 
 </body>

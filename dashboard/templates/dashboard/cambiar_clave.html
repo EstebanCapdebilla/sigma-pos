@@ -1,0 +1,21 @@
+{% extends 'dashboard/base.html' %}
+
+{% block titulo %}Cambiar contraseña{% endblock %}
+
+{% block contenido %}
+    <section class="tarjeta caja-ingreso" aria-labelledby="titulo-clave">
+        <h1 id="titulo-clave">Cambiar contraseña</h1>
+        <p class="subtitulo">Usa al menos 10 caracteres y que no sea solo números.</p>
+        <form method="post" novalidate>
+            {% csrf_token %}
+            {% for campo in form %}
+                <div class="campo">
+                    <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                    {{ campo }}
+                    {% for error in campo.errors %}<p class="error-campo">{{ error }}</p>{% endfor %}
+                </div>
+            {% endfor %}
+            <button type="submit" class="boton boton-principal boton-ancho">Guardar contraseña</button>
+        </form>
+    </section>
+{% endblock %}

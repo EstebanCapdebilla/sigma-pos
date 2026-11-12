@@ -2,6 +2,8 @@
 rem Pasa las ventas, el inventario, las mermas y las compras de Odoo a la base analitica,
 rem y luego recalcula las proyecciones y sugerencias de compra.
 rem Uso: doble clic en este archivo, o .\correr_pipeline.bat en PowerShell
+rem LA PRIMERA VEZ, prueba antes sin guardar nada:  venv\Scripts\python.exe scripts\etl_sincronizador.py --simular
+rem y respalda la base analitica (ver README_SIGMA_FINAL.md).
 cd /d "%~dp0"
 
 echo === 1 de 2: Datos desde Odoo ===
