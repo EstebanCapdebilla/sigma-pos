@@ -10,3 +10,6 @@ demo_rediseno.sqlite3
 
 # Respaldos de las bases (se descargan de la Release, no van en el repositorio)
 bases/
+
+# Resultados del evaluador del modelo (se regeneran con scripts/evaluar_modelo.py)
+evaluacion/

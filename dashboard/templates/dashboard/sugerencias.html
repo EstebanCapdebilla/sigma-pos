@@ -63,6 +63,16 @@
 
         {# C-05: el selector del día de compra se quitó hasta que funcione (los botones desactivados confundían). #}
 
+        {# Insumos críticos con menos de 8 semanas de historia y sin consumo estimado: SIGMA no puede sugerir cuánto comprar #}
+        {% if sin_sugerencia %}
+            <div class="caja-clave consejo aviso-historial" role="note">
+                <strong>{{ sin_sugerencia|length }} insumo{{ sin_sugerencia|pluralize }} sin sugerencia:</strong>
+                {% for i in sin_sugerencia %}{{ i.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+                Tiene{{ sin_sugerencia|pluralize:"n" }} menos de 8 semanas de historia, así que SIGMA todavía no puede proyectarlo{{ sin_sugerencia|pluralize }}.
+                {% if user.is_staff %}Indica cuánto se usa en una semana normal en <a href="{% url 'admin:dashboard_diminsumo_changelist' %}">Usuarios e insumos → Insumos</a> («Consumo semanal estimado»).{% else %}Pídele al administrador que indique su consumo semanal estimado.{% endif %}
+            </div>
+        {% endif %}
+
         {# ---------- Tabla de sugerencias, con lo más urgente primero ---------- #}
         <section class="panel" aria-label="Sugerencias de compra" data-tabla>
             <div class="panel-cabecera">
@@ -152,7 +162,11 @@
                                         </span>
                                         <span>En pruebas con semanas pasadas, SIGMA se equivocó {{ f.error|floatformat:1 }} % en promedio.</span>
                                     {% else %}
-                                        <span>Este insumo todavía no se ha probado con semanas pasadas.</span>
+                                        {% if f.estimado %}
+                                            <span>Tiene menos de 8 semanas de historia: la cantidad sale del consumo semanal que indicó el administrador, no del modelo.</span>
+                                        {% else %}
+                                            <span>Este insumo todavía no se ha probado con semanas pasadas.</span>
+                                        {% endif %}
                                     {% endif %}
                                     <span class="tip-accion">{{ f.accion_confianza }}</span>
                                 </template>
