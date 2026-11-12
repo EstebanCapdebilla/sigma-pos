@@ -1,7 +1,8 @@
 {% extends 'dashboard/base.html' %}
+{% load cantidades %}
 {% comment %}
-  Página de Compras: tabla con la sugerencia de cada insumo y, al elegir uno, su detalle con gráfico.
-  Los datos llegan desde la función sugerencias() de dashboard/views.py.
+  Página de Compras (versión final). Incluye los cambios C-01, C-02, C-03 y C-05 de la iteración V1 -> V2
+  y el total de la semana pedido en el Ciclo 2. Los datos llegan desde sugerencias() en dashboard/views.py.
 {% endcomment %}
 
 {% block titulo %}Qué comprar{% endblock %}
@@ -18,24 +19,11 @@
     {% else %}
         <p class="subtitulo">Para los próximos {{ horizonte }} días · datos hasta el {{ fecha_ref|date:"l j \d\e F" }}</p>
 
-        {% comment %}
-          Selector del día de compra. Por ahora es solo visual: los botones están desactivados
-          y no guardan nada. Cuando funcione, la sugerencia se generará cada semana en el día elegido.
-        {% endcomment %}
-        <section class="tarjeta dia-compra" aria-labelledby="titulo-dia-compra">
-            <div>
-                <h2 id="titulo-dia-compra" class="titulo-seccion">Día de la sugerencia semanal</h2>
-                <p class="ayuda">Próximamente podrás elegir qué día de cada semana quieres recibirla.</p>
-            </div>
-            <div class="dias-semana" role="group" aria-labelledby="titulo-dia-compra">
-                <button type="button" disabled>Lun</button>
-                <button type="button" disabled>Mar</button>
-                <button type="button" disabled>Mié</button>
-                <button type="button" disabled>Jue</button>
-                <button type="button" disabled>Vie</button>
-                <button type="button" disabled>Sáb</button>
-                <button type="button" disabled>Dom</button>
-            </div>
+        {# C-05: el selector del día de compra se quitó hasta que funcione (los botones desactivados confundían). #}
+
+        <section class="tarjeta barra-compras" aria-label="Resumen de la lista">
+            <p><strong>{{ pendientes }}</strong> insumo{{ pendientes|pluralize }} por comprar{% if compradas %} · {{ compradas }} ya comprado{{ compradas|pluralize }}{% endif %}</p>
+            <a class="boton boton-enlace" href="{% url 'dashboard:descargar_compras' %}">Descargar lista (Excel)</a>
         </section>
 
         {# ---------- Tabla de sugerencias, con lo más urgente primero ---------- #}
@@ -45,9 +33,10 @@
                     <tr>
                         <th>Insumo</th>
                         <th class="numero">Usado<br>últimos 7 días</th>
-                        <th class="numero">Se usará</th>
-                        <th class="numero">Tienes</th>
-                        <th class="numero">Comprar</th>
+                        {# C-01: nombres en lenguaje de cocina #}
+                        <th class="numero">Vas a gastar</th>
+                        <th class="numero">Hay en bodega</th>
+                        <th class="numero">Te sugerimos comprar</th>
                         <th>Confianza</th>
                         <th class="numero">Margen de esta predicción</th>
                         <th><span class="solo-lectores">Acción</span></th>
@@ -58,19 +47,24 @@
                         {# Cada data-label es el título que se muestra junto al dato en el celular. #}
                         <tr {% if detalle.insumo.insumo_id == f.insumo.insumo_id %}class="elegida"{% endif %}>
                             <td data-label="Insumo"><strong>{{ f.insumo.nombre }}</strong></td>
-                            <td class="numero" data-label="Usado últimos 7 días">{{ f.usado|floatformat:1 }} {{ f.insumo.unidad_medida }}</td>
-                            <td class="numero" data-label="Se usará">
-                                {{ f.proyectado|floatformat:1 }} {{ f.insumo.unidad_medida }}
+                            <td class="numero" data-label="Usado últimos 7 días">{{ f.usado|cantidad:f.insumo.unidad_medida }}</td>
+                            <td class="numero" data-label="Vas a gastar">
+                                {{ f.proyectado|cantidad:f.insumo.unidad_medida }}
                                 <span class="nota-celda">en {{ f.dias_cubiertos }} días</span>
                             </td>
-                            <td class="numero" data-label="Tienes">{{ f.stock|floatformat:1 }} {{ f.insumo.unidad_medida }}</td>
-                            <td class="numero comprar" data-label="Comprar">
-                                {{ f.comprar|floatformat:1 }} {{ f.insumo.unidad_medida }}
+                            <td class="numero" data-label="Hay en bodega">{{ f.stock|cantidad:f.insumo.unidad_medida }}</td>
+                            <td class="numero comprar" data-label="Te sugerimos comprar">
+                                {{ f.comprar|cantidad:f.insumo.unidad_medida }}
                                 {# Muestra si el administrador ya cambió esta compra o la marcó como comprada. #}
                                 {% if f.estado == 'comprada' %}
                                     <span class="nota-celda">✓ Comprada</span>
                                 {% elif f.ajustada is not None %}
-                                    <span class="nota-celda">Ajustada · sugerido {{ f.sugerida|floatformat:1 }}</span>
+                                    <span class="nota-celda">Ajustada · sugerido {{ f.sugerida|cantidad:f.insumo.unidad_medida }}</span>
+                                {% elif f.compra_frecuente %}
+                                    <span class="nota-celda">Compra frecuente: dura {{ f.insumo.vida_util_dias }} días</span>
+                                {% endif %}
+                                {% if f.compra_frecuente %}
+                                    <span class="nota-celda">Semana: {{ f.gasto_semana|cantidad:f.insumo.unidad_medida }} en {{ f.veces_semana }} compras</span>
                                 {% endif %}
                             </td>
                             <td data-label="Confianza">
@@ -86,11 +80,13 @@
                                         {% endif %}
                                     </span>
                                 </span>
+                                {# C-03: la acción queda siempre visible, sin depender del globo #}
+                                <span class="nota-celda">{{ f.accion_confianza }}</span>
                             </td>
                             <td class="numero" data-label="Margen de esta predicción">
                                 {% if f.margen is not None %}
                                     ± {{ f.margen|floatformat:0 }} %
-                                    <span class="nota-celda">{{ f.rango_bajo|floatformat:1 }} a {{ f.rango_alto|floatformat:1 }} {{ f.insumo.unidad_medida }}</span>
+                                    <span class="nota-celda">{{ f.rango_bajo|cantidad:f.insumo.unidad_medida }} a {{ f.rango_alto|cantidad:f.insumo.unidad_medida }}</span>
                                 {% else %}
                                     —
                                 {% endif %}
@@ -102,7 +98,7 @@
             </table>
             {# Explicación breve de los datos que pueden prestarse a confusión. #}
             <p class="ayuda nota-tabla">
-                <strong>Comprar</strong> = lo que se usará + stock mínimo − lo que tienes. Si un insumo dura poco, se calcula solo para los días que dura.
+                <strong>Te sugerimos comprar</strong> = lo que vas a gastar + stock mínimo − lo que hay en bodega. Si un insumo dura poco, se calcula solo para los días que dura y su stock mínimo no supera lo que se gasta en un día.
                 <strong>Margen</strong> = rango probable según el modelo; el error real de esta predicción se conocerá cuando pasen esos días.
             </p>
         </section>
@@ -118,25 +114,30 @@
                 {# Datos que explican la sugerencia, en palabras simples. #}
                 <dl class="datos-detalle">
                     <div>
-                        <dt>Lo que tienes</dt>
-                        <dd>{{ detalle.stock|floatformat:1 }} {{ detalle.insumo.unidad_medida }}</dd>
-                        <p class="ayuda">{% if detalle.cubre_todo %}Alcanza para más de {{ detalle.dias_alcanza }} días{% elif detalle.dias_alcanza == 1 %}Alcanza para 1 día{% elif detalle.dias_alcanza == 0 %}No alcanza para un día completo{% else %}Alcanza para {{ detalle.dias_alcanza }} días{% endif %} · mínimo {{ detalle.minimo|floatformat:1 }} {{ detalle.insumo.unidad_medida }}</p>
+                        <dt>Hay en bodega</dt>
+                        <dd>{{ detalle.stock|cantidad:detalle.insumo.unidad_medida }}</dd>
+                        <p class="ayuda">{% if detalle.cubre_todo %}Alcanza para más de {{ detalle.dias_alcanza }} días{% elif detalle.dias_alcanza == 1 %}Alcanza para 1 día{% elif detalle.dias_alcanza == 0 %}No alcanza para un día completo{% else %}Alcanza para {{ detalle.dias_alcanza }} días{% endif %} · mínimo {{ detalle.minimo|cantidad:detalle.insumo.unidad_medida }}</p>
                     </div>
                     <div>
-                        <dt>Comprar para {{ horizonte }} días</dt>
-                        <dd>{{ detalle.comprar|floatformat:1 }} {{ detalle.insumo.unidad_medida }}</dd>
-                        <p class="ayuda">Para 14 días: {{ comprar_14|floatformat:1 }} {{ detalle.insumo.unidad_medida }}{% if detalle.insumo.vida_util_dias and detalle.insumo.vida_util_dias < 14 %} · dura {{ detalle.insumo.vida_util_dias }} días{% endif %}</p>
+                        <dt>Te sugerimos comprar para {{ horizonte }} días</dt>
+                        <dd>{{ detalle.comprar|cantidad:detalle.insumo.unidad_medida }}</dd>
+                        {% if detalle.compra_frecuente %}
+                            <p class="ayuda">Dura {{ detalle.insumo.vida_util_dias }} días: en la semana gastarás {{ detalle.gasto_semana|cantidad:detalle.insumo.unidad_medida }}, comprando {{ detalle.veces_semana }} veces</p>
+                        {% else %}
+                            <p class="ayuda">Para 14 días: {{ comprar_14|cantidad:detalle.insumo.unidad_medida }}</p>
+                        {% endif %}
                     </div>
                     <div>
                         <dt>Confianza</dt>
                         <dd>{{ detalle.confianza }}</dd>
+                        <p class="ayuda"><strong>{{ detalle.accion_confianza }}</strong></p>
                         {% if detalle.error is not None %}
                             <p class="ayuda">Se equivocó {{ detalle.error|floatformat:1 }} % en promedio en pruebas anteriores</p>
                         {% endif %}
                     </div>
                     <div>
                         <dt>Rango probable</dt>
-                        <dd>{{ detalle.rango_bajo|floatformat:1 }} a {{ detalle.rango_alto|floatformat:1 }} {{ detalle.insumo.unidad_medida }}</dd>
+                        <dd>{{ detalle.rango_bajo|cantidad:detalle.insumo.unidad_medida }} a {{ detalle.rango_alto|cantidad:detalle.insumo.unidad_medida }}</dd>
                         <p class="ayuda">Consumo en los {{ detalle.dias_cubiertos }} días considerados</p>
                     </div>
                 </dl>
@@ -156,6 +157,9 @@
                         <button type="submit" name="accion" value="deshacer" class="boton" formnovalidate>Volver a lo sugerido</button>
                     {% endif %}
                 </form>
+                {% if detalle.ultimo_cambio %}
+                    <p class="ayuda">Último cambio: {{ detalle.ultimo_cambio.nombre_usuario }}, el {{ detalle.ultimo_cambio.fecha_hora|date:"d-m-Y H:i" }}</p>
+                {% endif %}
 
                 {# Gráfico del insumo. El dibujo lo hace el código del bloque "scripts", más abajo. #}
                 <h3 class="titulo-grafico">Consumo diario: últimas 4 semanas y próximas 2</h3>
@@ -171,8 +175,8 @@
     {# Solo se carga la biblioteca de gráficos cuando hay un insumo elegido. #}
     {% if detalle %}
         {{ grafico|json_script:"datos-grafico" }}
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-        <script>
+        <script nonce="{{ request.csp_nonce }}" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script nonce="{{ request.csp_nonce }}">
             // Lee los datos que entregó views.py y dibuja el gráfico con Chart.js
             const d = JSON.parse(document.getElementById('datos-grafico').textContent);
             new Chart(document.getElementById('grafico'), {

@@ -21,7 +21,8 @@
         {# ---------- Cuatro tarjetas con las cifras clave ---------- #}
         <section class="tarjetas" aria-label="Cifras clave">
 
-            {# Tarjeta 1: ventas del último día contra el mismo día de la semana anterior. #}
+            {# Tarjeta 1: ventas del último día contra el mismo día de la semana anterior. Solo la ve el Administrador. #}
+            {% if puede_admin %}
             <article class="tarjeta">
                 <h2>Ventas del {{ fecha_ref|date:"l j" }}</h2>
                 <p class="cifra">${{ ventas.total }}</p>
@@ -35,6 +36,7 @@
                     <p class="detalle mal">↓ {{ ventas.cambio|floatformat:0 }} % menos que el {{ ventas.fecha_anterior|date:"l j" }}</p>
                 {% endif %}
             </article>
+            {% endif %}
 
             {# Tarjeta 2: merma del mes. Aquí bajar es bueno, por eso los colores van al revés que en ventas. #}
             <article class="tarjeta">

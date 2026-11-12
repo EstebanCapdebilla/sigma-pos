@@ -245,3 +245,41 @@ input[type="number"], input[type="date"] { display: block; margin-top: 3px; padd
 
 /* ---------- Estado de los datos, al pie de la página ---------- */
 .estado-datos { margin-top: 16px; color: var(--texto-suave); font-size: 0.88rem; }
+
+/* ---------- Cuenta del usuario (derecha del encabezado) ---------- */
+.cuenta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-left: auto; color: #FFFDF9; font-size: 0.9rem; }
+.cuenta a { font-weight: 600; opacity: 0.92; }
+.cuenta a:hover { opacity: 1; text-decoration: underline; }
+.cuenta form { margin: 0; }
+.cuenta-nombre { display: flex; flex-direction: column; line-height: 1.15; font-weight: 600; }
+.cuenta-rol { font-size: 0.75rem; font-weight: 400; opacity: 0.85; }
+.boton-salir { padding: 5px 12px; background: transparent; border: 1px solid rgba(255, 253, 249, 0.7); border-radius: 6px; color: #FFFDF9; font: inherit; font-weight: 600; cursor: pointer; }
+.boton-salir:hover { background: rgba(255, 255, 255, 0.15); }
+.boton-salir:focus-visible { outline: 3px solid #FFFDF9; outline-offset: 2px; }
+
+/* ---------- Ingreso y formularios de cuenta ---------- */
+.caja-ingreso { max-width: 400px; margin: 48px auto; }
+.caja-ingreso h1 { margin-bottom: 4px; }
+.campo { margin: 0 0 14px; }
+.campo label { display: block; margin-bottom: 4px; color: var(--texto-suave); font-size: 0.88rem; font-weight: 600; }
+.campo input { width: 100%; padding: 9px 11px; background: var(--tarjeta); border: 1px solid #B9A58E; border-radius: 6px; color: var(--texto); font: inherit; }
+.campo input:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
+.campo .ayuda, .campo ul { margin: 4px 0 0; color: var(--texto-suave); font-size: 0.82rem; }
+.error-campo { margin: 4px 0 0; color: var(--urgente); font-size: 0.86rem; font-weight: 600; }
+.boton-ancho { width: 100%; padding: 10px; }
+
+/* ---------- Compras: barra de acciones y total semanal ---------- */
+.barra-compras { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px; margin-bottom: 16px; }
+.barra-compras p { margin: 0; }
+.boton-enlace { display: inline-block; text-decoration: none; }
+
+/* ---------- Mermas: barras de motivos ---------- */
+.barra-fondo { height: 8px; margin-top: 4px; background: var(--borde); border-radius: 999px; overflow: hidden; }
+.barra-relleno { height: 100%; background: var(--urgente); }
+
+/* ---------- Bitácora y paginación ---------- */
+.paginacion { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+
+@media (max-width: 760px) {
+    .cuenta { margin-left: 0; }
+}

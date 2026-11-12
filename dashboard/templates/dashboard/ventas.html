@@ -101,8 +101,8 @@
 {% block scripts %}
     {% if not sin_datos %}
         {{ grafico|json_script:"datos-graficos" }}
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-        <script>
+        <script nonce="{{ request.csp_nonce }}" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script nonce="{{ request.csp_nonce }}">
             // Todos los gráficos muestran una sola serie, por eso usan un solo color y no llevan leyenda.
             const COLOR = '#A8481F', GRILLA = '#EADCC8';
             const datos = JSON.parse(document.getElementById('datos-graficos').textContent);

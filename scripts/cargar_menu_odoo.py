@@ -25,10 +25,15 @@ import xmlrpc.client
 
 from generar_dataset import INSUMOS, PRODUCTOS, RECETAS
 
-URL = os.environ.get('ODOO_URL', 'http://127.0.0.1:8019')
-DB = os.environ.get('ODOO_DB', 'proyectoDB')
-USER = os.environ.get('ODOO_USER', 'odoo@gmail.com')
-PASSWORD = os.environ.get('ODOO_PASSWORD', 'odoo123')
+# Credenciales desde el archivo .env de la raíz del proyecto
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from core.entorno import cargar_env, texto  # noqa: E402
+from pathlib import Path  # noqa: E402
+cargar_env(Path(__file__).resolve().parent.parent / '.env')
+URL = texto('ODOO_URL', 'http://127.0.0.1:8019')
+DB = texto('ODOO_DB', 'proyectoDB')
+USER = texto('ODOO_USER')
+PASSWORD = texto('ODOO_PASSWORD')
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATOS = os.path.join(RAIZ, 'datos', 'sinteticos')

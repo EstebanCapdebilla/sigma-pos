@@ -1,4 +1,4 @@
-"""Filtros para mostrar cantidades limpias en las plantillas. Por ahora solo los usa la página Compras V2."""
+"""Filtros para mostrar cantidades limpias en las plantillas. Los usa la página de Compras."""
 import math
 
 from django import template

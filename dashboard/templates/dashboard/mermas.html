@@ -1,0 +1,112 @@
+{% extends 'dashboard/base.html' %}
+{% comment %}
+  Página de Mermas (KPI-1): pesos perdidos, motivos, insumos con más pérdida y tendencia.
+  Los datos llegan desde la función mermas() de dashboard/views.py.
+{% endcomment %}
+
+{% block titulo %}Mermas{% endblock %}
+
+{% block contenido %}
+    <h1>Mermas</h1>
+
+    {% if sin_datos %}
+        <section class="tarjeta"><p>Todavía no hay mermas registradas. Se registran en Odoo, en Inventario → Desechar, eligiendo el motivo.</p></section>
+    {% else %}
+        <p class="subtitulo">Del {{ desde|date:"j \d\e F \d\e Y" }} al {{ hasta|date:"j \d\e F \d\e Y" }}</p>
+
+        <section class="tarjeta filtro-fechas" aria-label="Periodo">
+            <nav class="dias-semana" aria-label="Periodos">
+                {% for dias, nombre in periodos %}
+                    <a class="periodo" href="?dias={{ dias }}" {% if dias_elegidos == dias %}aria-current="true"{% endif %}>{{ nombre }}</a>
+                {% endfor %}
+            </nav>
+        </section>
+
+        <section class="tarjetas tres-columnas" aria-label="Cifras del periodo">
+            <article class="tarjeta">
+                <h2>Perdido en mermas</h2>
+                <p class="cifra">${{ total }}</p>
+                {% if cambio is None %}
+                    <p class="detalle">Sin periodo anterior para comparar</p>
+                {% elif igual %}
+                    <p class="detalle">Igual que los {{ dias_elegidos }} días anteriores</p>
+                {% elif baja %}
+                    <p class="detalle bien">↓ {{ cambio|floatformat:0 }} % menos que los {{ dias_elegidos }} días anteriores</p>
+                {% else %}
+                    <p class="detalle mal">↑ {{ cambio|floatformat:0 }} % más que los {{ dias_elegidos }} días anteriores</p>
+                {% endif %}
+            </article>
+            <article class="tarjeta">
+                <h2>Merma sobre lo comprado (perecibles)</h2>
+                <p class="cifra">{% if porcentaje_compras is not None %}{{ porcentaje_compras|floatformat:1 }} %{% else %}—{% endif %}</p>
+                <p class="ayuda">Pesos botados por cada $100 comprados en perecibles</p>
+            </article>
+            <article class="tarjeta">
+                <h2>Registros de merma</h2>
+                <p class="cifra">{{ registros }}</p>
+                <p class="ayuda">Desechos registrados en Odoo en el periodo</p>
+            </article>
+        </section>
+
+        <div class="dos-columnas">
+            <section class="tarjeta">
+                <h2 class="titulo-seccion">Por qué se pierde</h2>
+                <table class="tabla-simple">
+                    <thead><tr><th>Motivo</th><th class="numero">Veces</th><th class="numero">Pesos</th></tr></thead>
+                    <tbody>
+                        {% for m in motivos %}
+                            <tr>
+                                <td>{{ m.nombre }}
+                                    <div class="barra-fondo" aria-hidden="true"><div class="barra-relleno" style="width: {{ m.porcentaje|floatformat:0 }}%"></div></div>
+                                </td>
+                                <td class="numero">{{ m.registros }}</td>
+                                <td class="numero">${{ m.total }} <span class="nota-celda">{{ m.porcentaje|floatformat:0 }} %</span></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+            <section class="tarjeta">
+                <h2 class="titulo-seccion">Los 5 insumos con más pérdida</h2>
+                <table class="tabla-simple">
+                    <thead><tr><th>Insumo</th><th class="numero">Cantidad</th><th class="numero">Pesos</th></tr></thead>
+                    <tbody>
+                        {% for i in top %}
+                            <tr>
+                                <td>{{ i.nombre }} <span class="nota-celda">{{ i.veces }} desecho{{ i.veces|pluralize }}</span></td>
+                                <td class="numero">{{ i.cantidad|floatformat:1 }} {{ i.unidad }}</td>
+                                <td class="numero">${{ i.total }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        </div>
+
+        <section class="tarjeta seccion-ventas">
+            <h2 class="titulo-seccion">Pesos perdidos por mes</h2>
+            <div class="grafico grafico-medio"><canvas id="grafico-meses" role="img" aria-label="Pesos perdidos en mermas en cada uno de los últimos 12 meses"></canvas></div>
+            <p class="ayuda">Si la barra baja mes a mes, las compras se están ajustando mejor a lo que se usa.</p>
+        </section>
+    {% endif %}
+{% endblock %}
+
+{% block scripts %}
+    {% if not sin_datos %}
+        {{ grafico|json_script:"datos-meses" }}
+        <script nonce="{{ request.csp_nonce }}" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script nonce="{{ request.csp_nonce }}">
+            const d = JSON.parse(document.getElementById('datos-meses').textContent);
+            new Chart(document.getElementById('grafico-meses'), {
+                type: 'bar',
+                data: { labels: d.etiquetas, datasets: [{ label: 'Pesos perdidos', data: d.valores, backgroundColor: '#A3321F' }] },
+                options: {
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false },
+                               tooltip: { callbacks: { label: c => '$' + Math.round(c.parsed.y).toLocaleString('es-CL') } } },
+                    scales: { y: { beginAtZero: true, ticks: { callback: v => '$' + v.toLocaleString('es-CL') } } }
+                }
+            });
+        </script>
+    {% endif %}
+{% endblock %}

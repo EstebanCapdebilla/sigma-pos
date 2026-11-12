@@ -1,4 +1,17 @@
-"""ETL de SIGMA: Odoo (XML-RPC) → base analítica (esquema estrella).
+"""ETL de SIGMA (versión final): Odoo -> base analítica.
+
+Incluye el cambio C-04: el motivo de la merma se lee de los "Motivos de desecho" de Odoo
+(Vencido, Descompuesto, Daño) además del campo "Documento origen".
+Las credenciales se leen del archivo .env (ver .env.ejemplo); ya no están en el código.
+
+Los 3 problemas que impedían ejecutarlo quedaron cubiertos:
+  1. Insumos y platos sin odoo_product_id: se enlazan por código (PLT-xxx / INS-xxx) antes de
+     crear nada, así no se duplican (vincular_por_codigo).
+  2. Unidad del desecho: la cantidad se convierte a la unidad del insumo (500 g -> 0,5 kg).
+  3. Foto de stock de las 04:00: se reconstruye desde el stock actual deshaciendo los movimientos
+     de cada día, así no importa a qué hora se ejecute (foto_stock).
+Aun así, NO se ha ejecutado contra la base real: pruébalo primero con --simular, que solo lee
+Odoo e informa lo que cargaría, sin escribir nada.
 
 Cada ejecución:
   1. Sincroniza productos del POS (dim_producto) e insumos (dim_insumo).
@@ -12,7 +25,8 @@ Los productos e insumos de Odoo se enlazan con la base analítica por su código
 (PLT-001 = producto 1, INS-001 = insumo 1); ver alinear_odoo_dataset.py.
 
 Uso (desde la raíz del proyecto):
-    venv\\Scripts\\python.exe scripts\\etl_sincronizador.py
+    venv\\Scripts\\python.exe scripts\\etl_sincronizador.py --simular   (prueba: lee Odoo y no guarda nada)
+    venv\\Scripts\\python.exe scripts\\etl_sincronizador.py              (carga los datos)
 """
 import os
 import sys
@@ -49,11 +63,13 @@ from dashboard.models import (
     RecetaInsumo,
 )
 
-# Credenciales de Odoo (se pueden definir como variables de entorno)
-URL = os.environ.get('ODOO_URL', 'http://127.0.0.1:8019')
-DB = os.environ.get('ODOO_DB', 'proyectoDB')
-USER = os.environ.get('ODOO_USER', 'odoo@gmail.com')
-PASSWORD = os.environ.get('ODOO_PASSWORD', 'odoo123')
+# Credenciales de Odoo: vienen del archivo .env (core/settings.py lo carga en django.setup())
+from core.entorno import texto
+
+URL = texto('ODOO_URL', 'http://127.0.0.1:8019')
+DB = texto('ODOO_DB', 'proyectoDB')
+USER = texto('ODOO_USER')
+PASSWORD = texto('ODOO_PASSWORD')
 
 ZONA_LOCAL = ZoneInfo('America/Santiago')
 ESTADOS_VENTA = ['paid', 'done', 'invoiced']
@@ -255,7 +271,7 @@ def recalcular_consumo(fechas):
 # ---------------------------------------------------------------------------
 
 def motivo_merma(texto):
-    """El motivo se registra en el campo 'Documento origen' de la baja en Odoo."""
+    """Clasifica el motivo a partir del texto: nombres de los motivos de desecho + 'Documento origen'."""
     t = (texto or '').lower()
     if 'caduc' in t or 'venc' in t:
         return 'caducidad'
@@ -275,8 +291,11 @@ def cargar_mermas(odoo):
     insumos = {i.odoo_product_id: i for i in DimInsumo.objects.exclude(odoo_product_id=None)}
     cargadas = set(FactMerma.objects.exclude(odoo_scrap_id=None).values_list('odoo_scrap_id', flat=True))
     bajas = [s for s in odoo.leer('stock.scrap', [['state', '=', 'done']],
-                                  ['id', 'product_id', 'scrap_qty', 'product_uom_id', 'date_done', 'origin'])
+                                  ['id', 'product_id', 'scrap_qty', 'product_uom_id', 'date_done', 'origin',
+                                   'scrap_reason_tag_ids'])
              if s['id'] not in cargadas and s['product_id'][0] in insumos]
+    # C-04: nombres de los motivos de desecho elegidos en Odoo (Vencido, Descompuesto, Daño)
+    motivos = {m['id']: m['name'] for m in odoo.leer('stock.scrap.reason.tag', [], ['id', 'name'])}
     asegurar_fechas([a_hora_chile(s['date_done']).date() for s in bajas])
     convertir = a_unidad_del_insumo(odoo, insumos)
     filas = []
@@ -284,7 +303,8 @@ def cargar_mermas(odoo):
         insumo = insumos[s['product_id'][0]]
         cant = convertir(s['scrap_qty'], s['product_uom_id'][0], s['product_id'][0])
         filas.append(FactMerma(odoo_scrap_id=s['id'], fecha_id=a_hora_chile(s['date_done']).date(), insumo=insumo, cantidad=cant,
-                               motivo=motivo_merma(s['origin']), costo_total=round(cant * insumo.costo_unitario, 2)))
+                               motivo=motivo_merma(' '.join([motivos.get(i, '') for i in s['scrap_reason_tag_ids']] + [s['origin'] or ''])),
+                               costo_total=round(cant * insumo.costo_unitario, 2)))
     FactMerma.objects.bulk_create(filas)
     return len(bajas)
 
@@ -341,22 +361,40 @@ def foto_stock(odoo):
     return len(insumos)
 
 
+def sincronizar(odoo):
+    recetas = sincronizar_maestros(odoo)
+    ventas, fechas = cargar_ventas(odoo)
+    consumo = recalcular_consumo(fechas)
+    mermas = cargar_mermas(odoo)
+    compras = cargar_compras(odoo)
+    stock = foto_stock(odoo)
+    print(f'Productos: {DimProducto.objects.count()} | insumos: {DimInsumo.objects.count()} | líneas de receta: {recetas}')
+    print(f'Ventas nuevas (tickets + líneas): {ventas} | consumo recalculado: {consumo} filas | '
+          f'mermas: {mermas} | compras: {compras} | stock: {stock} insumos')
+    return ventas + consumo + mermas + compras + stock
+
+
+def simular():
+    """Hace todo el proceso dentro de una transacción y al final la deshace: la base queda igual."""
+    odoo = Odoo()
+    print('Conectado a Odoo. MODO SIMULACIÓN: no se guardará nada.')
+    with transaction.atomic():
+        sincronizar(odoo)
+        transaction.set_rollback(True)
+    print('Simulación terminada. La base analítica no cambió.')
+    return 0
+
+
 def main():
+    if '--simular' in sys.argv:
+        return simular()
     ejecucion = EtlEjecucion.objects.create(inicio=timezone.now())
     try:
         odoo = Odoo()
         print('Conectado a Odoo. Iniciando sincronización...')
-        recetas = sincronizar_maestros(odoo)
-        ventas, fechas = cargar_ventas(odoo)
-        consumo = recalcular_consumo(fechas)
-        mermas = cargar_mermas(odoo)
-        compras = cargar_compras(odoo)
-        stock = foto_stock(odoo)
-        ejecucion.registros_cargados = ventas + consumo + mermas + compras + stock
+        with transaction.atomic():  # si algo falla a mitad de camino, no queda una carga a medias
+            ejecucion.registros_cargados = sincronizar(odoo)
         ejecucion.estado = 'OK'
-        print(f'Productos: {DimProducto.objects.count()} | insumos: {DimInsumo.objects.count()} | líneas de receta: {recetas}')
-        print(f'Ventas nuevas (tickets + líneas): {ventas} | consumo recalculado: {consumo} filas | '
-              f'mermas: {mermas} | compras: {compras} | stock: {stock} insumos')
     except Exception:
         ejecucion.estado = 'ERROR'
         ejecucion.mensaje_error = traceback.format_exc()

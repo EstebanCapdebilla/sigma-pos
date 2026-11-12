@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 # Base analítica (OLAP) de SIGMA: esquema estrella descrito en el Anexo 1 del informe.
@@ -238,3 +239,30 @@ class EtlEjecucion(models.Model):
 
     class Meta:
         db_table = 'etl_ejecucion'
+
+
+# ---------------------------------------------------------------------------
+# Bitácora de acciones de los usuarios (versión final con inicio de sesión)
+# ---------------------------------------------------------------------------
+
+class BitacoraAccion(models.Model):
+    """Quién hizo qué y cuándo: inicios de sesión, compras ajustadas o marcadas, descargas.
+
+    Es una tabla nueva: no cambia ninguna tabla existente de la base analítica.
+    """
+    bitacora_id = models.BigAutoField(primary_key=True)
+    fecha_hora = models.DateTimeField(auto_now_add=True, db_index=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    nombre_usuario = models.CharField(max_length=150, blank=True)  # se conserva aunque se borre el usuario
+    accion = models.CharField(max_length=40)
+    detalle = models.CharField(max_length=500, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'bitacora_accion'
+        ordering = ['-fecha_hora']
+        verbose_name = 'acción de la bitácora'
+        verbose_name_plural = 'bitácora de acciones'
+
+    def __str__(self):
+        return f'{self.fecha_hora:%d-%m-%Y %H:%M} {self.nombre_usuario} {self.accion}'

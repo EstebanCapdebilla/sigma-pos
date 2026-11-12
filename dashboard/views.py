@@ -1,16 +1,26 @@
 import calendar
+import csv
+import math
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Avg, Count, Max, Min, Sum
-from django.db.models.functions import ExtractHour
+from django.db.models.functions import ExtractHour, TruncMonth
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .roles import ADMINISTRADOR, requiere_rol
+from .seguridad import anotar
+
 from .models import (
+    BitacoraAccion,
     DimFecha,
     DimInsumo,
     EtlEjecucion,
@@ -135,7 +145,7 @@ def armar_alerta(sugerencia, dias, cubre_todo):
         'unidad': sugerencia.insumo.unidad_medida,
         'stock': sugerencia.stock_actual,
         'minimo': sugerencia.stock_minimo,
-        'comprar': sugerencia.cantidad_final,
+        'comprar': cantidad_final_v2(sugerencia),
         'nivel': nivel,
         'mensaje': mensaje,
         'dias': dias,
@@ -170,12 +180,13 @@ def insumos_y_alertas():
     alertas.sort(key=lambda a: (a['dias'], a['stock'] > 0, a['nombre']))
 
     compras = {
-        'por_comprar': sum(1 for s in sugerencias if s.cantidad_final > 0 and s.estado != 'comprada'),
+        'por_comprar': sum(1 for s in sugerencias if cantidad_final_v2(s) > 0 and s.estado != 'comprada'),
         'total': len(sugerencias),
     }
     return compras, alertas, generacion
 
 
+@requiere_rol()
 def inicio(request):
     """Página principal: reúne las cuatro tarjetas, los avisos y el estado de los datos.
 
@@ -294,77 +305,10 @@ def filas_sugerencias(fecha_ref):
     return filas, generacion
 
 
-def sugerencias(request):
-    """Página de Compras: tabla de sugerencias. Si la dirección trae ?insumo=ID, agrega su detalle y gráfico."""
-    fecha_ref = FactVenta.objects.aggregate(f=Max('fecha'))['f']
-    filas, generacion = filas_sugerencias(fecha_ref) if fecha_ref else ([], None)
-    if not filas:
-        return render(request, 'dashboard/sugerencias.html', {'sin_datos': True})
-
-    # Busca el insumo pedido; si el número no es válido, la página se muestra sin detalle
-    detalle, grafico, comprar_14 = None, None, None
-    try:
-        insumo_id = int(request.GET.get('insumo', ''))
-    except ValueError:
-        insumo_id = None
-    for f in filas:
-        if f['insumo'].insumo_id == insumo_id:
-            detalle = f
-            pred = list(PrediccionDemanda.objects.filter(fecha_generacion=generacion, insumo_id=insumo_id)
-                        .order_by('fecha_objetivo'))
-            grafico = datos_grafico(f['insumo'], pred)
-            comprar_14 = (SugerenciaCompra.objects.filter(fecha_generacion=generacion, insumo_id=insumo_id, horizonte_dias=14)
-                          .values_list('cantidad_sugerida', flat=True).first())
-
-    return render(request, 'dashboard/sugerencias.html', {
-        'fecha_ref': fecha_ref,
-        'generacion': generacion,
-        'horizonte': HORIZONTE_INICIO,
-        'filas': filas,
-        'detalle': detalle,
-        'grafico': grafico,
-        'comprar_14': comprar_14,
-    })
-
-
-@require_POST
-def ajustar_sugerencia(request, sugerencia_id):
-    """Guarda lo que decide el administrador. Solo acepta envíos del formulario, nunca una simple visita.
-
-    Marcar como comprada no cambia el stock: este sube cuando la compra se recibe en Odoo.
-    Falta guardar quién hizo el cambio, porque todavía no hay inicio de sesión.
-    """
-    sugerencia = get_object_or_404(SugerenciaCompra, pk=sugerencia_id)
-    accion = request.POST.get('accion')
-    if accion == 'guardar':
-        try:
-            cantidad = Decimal(request.POST.get('cantidad', '').strip().replace(',', '.'))
-            if not cantidad.is_finite() or cantidad < 0 or cantidad >= Decimal('1000000000'):
-                raise InvalidOperation
-        except InvalidOperation:
-            messages.error(request, 'Escribe una cantidad válida, igual o mayor que 0.')
-        else:
-            sugerencia.cantidad_ajustada = round(cantidad, 3)
-            if sugerencia.estado == 'pendiente':
-                sugerencia.estado = 'ajustada'
-            sugerencia.save(update_fields=['cantidad_ajustada', 'estado'])
-            messages.success(request, 'Cantidad guardada.')
-    elif accion == 'comprada':
-        sugerencia.estado = 'comprada'
-        sugerencia.save(update_fields=['estado'])
-        messages.success(request, 'Marcada como comprada. El stock subirá cuando la compra se reciba en Odoo.')
-    elif accion == 'deshacer':
-        sugerencia.cantidad_ajustada = None
-        sugerencia.estado = 'pendiente'
-        sugerencia.save(update_fields=['cantidad_ajustada', 'estado'])
-        messages.success(request, 'Se volvió a la cantidad sugerida.')
-    return redirect(f"{reverse('dashboard:sugerencias')}?insumo={sugerencia.insumo_id}#detalle")
-
-
-# ---------------------------------------------------------------------------
-# Página de Compras V2: copia de prueba con los cambios de la iteración (matriz de cambios C-01 a C-05).
-# Usa los mismos datos que /compras/, pero no modifica las sugerencias guardadas ni la página original.
-# ---------------------------------------------------------------------------
+# Página de Compras (versión final). Incorpora los cambios de la iteración V1 -> V2:
+#   C-01 columnas en lenguaje de cocina, C-02 perecibles limitados a su vida útil con mínimo de un día,
+#   C-03 acción visible según la confianza, C-05 sin selector de día inactivo,
+# y lo pedido en el Ciclo 2 (V3): total de la semana para los insumos de compra frecuente.
 
 # C-03: lo que debe hacer el administrador según el nivel de confianza
 ACCION_CONFIANZA = {
@@ -374,13 +318,15 @@ ACCION_CONFIANZA = {
     'sin-evaluar': 'Decide tú',
 }
 
+ESTADOS_COMPRA = {'pendiente': 'Pendiente', 'ajustada': 'Ajustada', 'comprada': 'Comprada'}
+
 
 def sugerida_v2(sugerencia):
     """C-02: compra sugerida con stock mínimo limitado para insumos que duran menos que el horizonte.
 
-    La V1 ya calcula la demanda solo para los días que dura el insumo, pero suma el stock mínimo completo.
-    En un pan que dura 2 días eso sobrecompra, así que aquí el mínimo no supera lo que se gasta en un día.
-    Devuelve el stock mínimo usado y la cantidad sugerida.
+    La proyección ya calcula la demanda solo para los días que dura el insumo, pero sumaba el stock
+    mínimo completo. En un pan que dura 2 días eso sobrecompra, así que el mínimo no supera lo que
+    se gasta en un día. Devuelve el stock mínimo usado y la cantidad sugerida.
     """
     minimo = sugerencia.stock_minimo
     vida_util = sugerencia.insumo.vida_util_dias
@@ -390,28 +336,61 @@ def sugerida_v2(sugerencia):
     return minimo, max(Decimal('0'), sugerencia.demanda_proyectada + minimo - sugerencia.stock_actual)
 
 
-def sugerencias_v2(request):
-    """Página de Compras V2 en /compras-v2/. Reutiliza las filas de la V1 y les aplica los cambios C-02 y C-03."""
-    fecha_ref = FactVenta.objects.aggregate(f=Max('fecha'))['f']
-    filas, generacion = filas_sugerencias(fecha_ref) if fecha_ref else ([], None)
-    if not filas:
-        return render(request, 'dashboard/sugerencias_v2.html', {'sin_datos': True})
+def cantidad_final_v2(sugerencia):
+    """La cantidad que decidió el administrador o, si no la cambió, la sugerida (con C-02)."""
+    return sugerida_v2(sugerencia)[1] if sugerencia.cantidad_ajustada is None else sugerencia.cantidad_ajustada
 
+
+def filas_compras(fecha_ref):
+    """Filas de la tabla de Compras con los cambios C-02 y C-03 y el total de la semana."""
+    filas, generacion = filas_sugerencias(fecha_ref)
+    if not filas:
+        return filas, generacion
     sugerencias_7 = {s.sugerencia_id: s for s in SugerenciaCompra.objects.filter(
         sugerencia_id__in=[f['sugerencia_id'] for f in filas]).select_related('insumo')}
+    semana = defaultdict(list)  # consumo proyectado de los próximos 7 días, por insumo
+    for p in (PrediccionDemanda.objects.filter(fecha_generacion=generacion).order_by('fecha_objetivo')
+              .values('insumo_id', 'cantidad_predicha')):
+        if len(semana[p['insumo_id']]) < HORIZONTE_INICIO:
+            semana[p['insumo_id']].append(float(p['cantidad_predicha']))
+    ultimos = {}
+    for b in (BitacoraAccion.objects.filter(accion__startswith='compra_')
+              .order_by('-fecha_hora').values('detalle', 'nombre_usuario', 'fecha_hora')):
+        sid = b['detalle'].split(' ', 1)[0].removeprefix('#')
+        ultimos.setdefault(sid, b)
     for f in filas:
         minimo, sugerida = sugerida_v2(sugerencias_7[f['sugerencia_id']])
+        vida = f['insumo'].vida_util_dias
         f['minimo'] = minimo
         f['sugerida'] = sugerida
         f['comprar'] = sugerida if f['ajustada'] is None else f['ajustada']
-        f['compra_frecuente'] = bool(f['insumo'].vida_util_dias and f['insumo'].vida_util_dias < HORIZONTE_INICIO)
+        f['compra_frecuente'] = bool(vida and vida < HORIZONTE_INICIO)
         f['accion_confianza'] = ACCION_CONFIANZA[f['clase_confianza']]
+        f['estado_texto'] = ESTADOS_COMPRA.get(f['estado'], f['estado'])
+        # V3: lo que se gastará en toda la semana y cuántas veces habría que comprar
+        f['gasto_semana'] = sum(semana[f['insumo'].insumo_id])
+        f['veces_semana'] = math.ceil(HORIZONTE_INICIO / vida) if f['compra_frecuente'] else 1
+        f['ultimo_cambio'] = ultimos.get(str(f['sugerencia_id']))
+    return filas, generacion
+
+
+def leer_insumo(request):
+    try:
+        return int(request.GET.get('insumo', ''))
+    except ValueError:
+        return None
+
+
+@requiere_rol()
+def sugerencias(request):
+    """Página de Compras: tabla de sugerencias. Si la dirección trae ?insumo=ID, agrega su detalle y gráfico."""
+    fecha_ref = FactVenta.objects.aggregate(f=Max('fecha'))['f']
+    filas, generacion = filas_compras(fecha_ref) if fecha_ref else ([], None)
+    if not filas:
+        return render(request, 'dashboard/sugerencias.html', {'sin_datos': True})
 
     detalle, grafico, comprar_14 = None, None, None
-    try:
-        insumo_id = int(request.GET.get('insumo', ''))
-    except ValueError:
-        insumo_id = None
+    insumo_id = leer_insumo(request)
     for f in filas:
         if f['insumo'].insumo_id == insumo_id:
             detalle = f
@@ -422,11 +401,14 @@ def sugerencias_v2(request):
                              .select_related('insumo').first())
             comprar_14 = sugerida_v2(sugerencia_14)[1] if sugerencia_14 else None
 
-    return render(request, 'dashboard/sugerencias_v2.html', {
+    por_comprar = [f for f in filas if f['comprar'] > 0 and f['estado'] != 'comprada']
+    return render(request, 'dashboard/sugerencias.html', {
         'fecha_ref': fecha_ref,
         'generacion': generacion,
         'horizonte': HORIZONTE_INICIO,
         'filas': filas,
+        'pendientes': len(por_comprar),
+        'compradas': sum(1 for f in filas if f['estado'] == 'comprada'),
         'detalle': detalle,
         'grafico': grafico,
         'comprar_14': comprar_14,
@@ -434,11 +416,84 @@ def sugerencias_v2(request):
 
 
 @require_POST
-def ajustar_sugerencia_v2(request, sugerencia_id):
-    """Guarda el formulario con la misma lógica de la V1 y vuelve a la página V2."""
-    ajustar_sugerencia(request, sugerencia_id)
-    sugerencia = get_object_or_404(SugerenciaCompra, pk=sugerencia_id)
-    return redirect(f"{reverse('dashboard:sugerencias_v2')}?insumo={sugerencia.insumo_id}#detalle")
+@requiere_rol()
+def ajustar_sugerencia(request, sugerencia_id):
+    """Guarda lo que decide el usuario. Solo acepta envíos del formulario (POST con token CSRF).
+
+    Marcar como comprada no cambia el stock: este sube cuando la compra se recibe en Odoo.
+    Cada cambio queda en la bitácora con el usuario que lo hizo.
+    """
+    sugerencia = get_object_or_404(SugerenciaCompra.objects.select_related('insumo'), pk=sugerencia_id)
+    accion = request.POST.get('accion')
+    nombre = sugerencia.insumo.nombre
+    with transaction.atomic():
+        if accion == 'guardar':
+            try:
+                cantidad = Decimal(request.POST.get('cantidad', '').strip().replace(',', '.'))
+                if not cantidad.is_finite() or cantidad < 0 or cantidad >= Decimal('1000000000'):
+                    raise InvalidOperation
+            except InvalidOperation:
+                messages.error(request, 'Escribe una cantidad válida, igual o mayor que 0.')
+            else:
+                sugerencia.cantidad_ajustada = round(cantidad, 3)
+                if sugerencia.estado == 'pendiente':
+                    sugerencia.estado = 'ajustada'
+                sugerencia.save(update_fields=['cantidad_ajustada', 'estado'])
+                anotar(request, 'compra_ajustada', f'#{sugerencia.pk} {nombre}: {sugerencia.cantidad_ajustada} {sugerencia.insumo.unidad_medida}')
+                messages.success(request, 'Cantidad guardada.')
+        elif accion == 'comprada':
+            sugerencia.estado = 'comprada'
+            sugerencia.save(update_fields=['estado'])
+            anotar(request, 'compra_marcada', f'#{sugerencia.pk} {nombre}: {cantidad_final_v2(sugerencia)} {sugerencia.insumo.unidad_medida}')
+            messages.success(request, 'Marcada como comprada. El stock subirá cuando la compra se reciba en Odoo.')
+        elif accion == 'deshacer':
+            sugerencia.cantidad_ajustada = None
+            sugerencia.estado = 'pendiente'
+            sugerencia.save(update_fields=['cantidad_ajustada', 'estado'])
+            anotar(request, 'compra_deshecha', f'#{sugerencia.pk} {nombre}')
+            messages.success(request, 'Se volvió a la cantidad sugerida.')
+        else:
+            messages.error(request, 'Acción no reconocida.')
+    return redirect(f"{reverse('dashboard:sugerencias')}?insumo={sugerencia.insumo_id}#detalle")
+
+
+def compras_v2_antigua(request, sugerencia_id=None):
+    """La V2 ya es la página oficial de Compras; la dirección antigua lleva a la nueva."""
+    return redirect('dashboard:sugerencias', permanent=True)
+
+
+def texto_cantidad(valor, unidad):
+    """Igual que el filtro 'cantidad': unidades hacia arriba, kilos y litros con un decimal."""
+    if unidad == 'u':
+        return str(math.ceil(float(valor)))
+    return f'{float(valor):.1f}'.replace('.', ',')
+
+
+def celda_segura(texto):
+    """Evita que Excel interprete un texto como fórmula (inyección CSV)."""
+    texto = str(texto)
+    return "'" + texto if texto[:1] in ('=', '+', '-', '@', '\t', '\r') else texto
+
+
+@requiere_rol()
+def descargar_compras(request):
+    """Lista de compras pendiente en CSV (se abre en Excel), para llevar al proveedor."""
+    fecha_ref = FactVenta.objects.aggregate(f=Max('fecha'))['f']
+    filas, generacion = filas_compras(fecha_ref) if fecha_ref else ([], None)
+    respuesta = HttpResponse(content_type='text/csv; charset=utf-8')
+    respuesta['Content-Disposition'] = f'attachment; filename="lista_compras_{timezone.localdate():%Y-%m-%d}.csv"'
+    respuesta.write('﻿')  # para que Excel reconozca los tildes
+    escritor = csv.writer(respuesta, delimiter=';')
+    escritor.writerow(['Insumo', 'Comprar', 'Unidad', 'Hay en bodega', 'Confianza', 'Qué hacer', 'Estado', 'Nota'])
+    for f in filas:
+        if f['comprar'] <= 0 and f['estado'] != 'comprada':
+            continue
+        unidad = f['insumo'].unidad_medida
+        nota = f"Dura {f['insumo'].vida_util_dias} días; compra {f['veces_semana']} veces en la semana" if f['compra_frecuente'] else ''
+        escritor.writerow([celda_segura(f['insumo'].nombre), texto_cantidad(f['comprar'], unidad), unidad,
+                           texto_cantidad(f['stock'], unidad), f['confianza'], f['accion_confianza'], f['estado_texto'], nota])
+    anotar(request, 'lista_descargada', f'{len(filas)} insumos')
+    return respuesta
 
 
 # ---------------------------------------------------------------------------
@@ -477,6 +532,7 @@ def dias_de_cobertura(insumo, stock, proyeccion, promedio_reciente):
     return {'dias': None, 'mas_de': False, 'estimado': True}
 
 
+@requiere_rol()
 def inventario(request):
     """Tabla de insumos con estado y cobertura. Si la dirección trae ?insumo=ID, agrega su gráfico."""
     fecha_ref = FactStockDiario.objects.aggregate(f=Max('fecha'))['f']
@@ -577,6 +633,7 @@ def rango_ventas(request, primera, ultima):
     return max(ultima - timedelta(days=dias - 1), primera), ultima, dias
 
 
+@requiere_rol(ADMINISTRADOR)
 def ventas(request):
     """Reúne las cifras del periodo elegido y las prepara para los gráficos."""
     limites = FactVenta.objects.aggregate(primera=Min('fecha'), ultima=Max('fecha'))
@@ -637,44 +694,84 @@ def ventas(request):
 
 
 # ---------------------------------------------------------------------------
-# Página anterior de proyección (ya no aparece en el menú)
+# Página de Mermas (KPI-1): cuánto se pierde, de qué insumos y por qué
 # ---------------------------------------------------------------------------
 
-def proyeccion(request):
-    """Última proyección de proyeccion_bd.py: gráfico por insumo y sugerencias de compra."""
-    generacion = PrediccionDemanda.objects.aggregate(ultima=Max('fecha_generacion'))['ultima']
-    if generacion is None:
-        return render(request, 'dashboard/proyeccion.html', {'sin_datos': True})
+PERIODOS_MERMAS = [(30, 'Últimos 30 días'), (90, 'Últimos 90 días'), (365, 'Último año')]
+MESES_TENDENCIA = 12
+MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
-    predicciones = PrediccionDemanda.objects.filter(fecha_generacion=generacion)
-    insumos = DimInsumo.objects.filter(insumo_id__in=predicciones.values('insumo_id')).order_by('nombre')
+
+@requiere_rol()
+def mermas(request):
+    """Merma del periodo: total en pesos, comparación, motivos, insumos con más pérdida y tendencia mensual."""
+    ultima = FactMerma.objects.aggregate(f=Max('fecha'))['f']
+    if ultima is None:
+        return render(request, 'dashboard/mermas.html', {'sin_datos': True})
     try:
-        elegido = insumos.get(insumo_id=int(request.GET.get('insumo', '')))
-    except (ValueError, DimInsumo.DoesNotExist):
-        elegido = insumos.first()
+        dias = int(request.GET.get('dias', ''))
+    except ValueError:
+        dias = 0
+    dias = dias if dias in dict(PERIODOS_MERMAS) else 30
+    hasta = ultima
+    desde = hasta - timedelta(days=dias - 1)
+    periodo = FactMerma.objects.filter(fecha__gte=desde, fecha__lte=hasta)
 
-    # Gráfico: últimas 4 semanas de consumo real + 2 semanas proyectadas
-    pred = list(predicciones.filter(insumo=elegido).order_by('fecha_objetivo'))
-    grafico = datos_grafico(elegido, pred)
+    total = periodo.aggregate(t=Sum('costo_total'))['t'] or 0
+    anterior = (FactMerma.objects.filter(fecha__gte=desde - timedelta(days=dias), fecha__lt=desde)
+                .aggregate(t=Sum('costo_total'))['t'] or 0)
+    cambio = float((total - anterior) / anterior * 100) if anterior else None
+    compras = (FactCompra.objects.filter(fecha__gte=desde, fecha__lte=hasta, insumo__es_perecible=True)
+               .aggregate(t=Sum('costo_total'))['t'] or 0)
+    merma_perecibles = periodo.filter(insumo__es_perecible=True).aggregate(t=Sum('costo_total'))['t'] or 0
 
-    # Tabla de sugerencias: una fila por insumo con los horizontes de 7 y 14 días
-    filas = {}
-    for s in SugerenciaCompra.objects.filter(fecha_generacion=generacion).select_related('insumo').order_by('insumo__nombre'):
-        fila = filas.setdefault(s.insumo_id, {'insumo': s.insumo, 'stock_actual': s.stock_actual, 'stock_minimo': s.stock_minimo})
-        fila[f'demanda_{s.horizonte_dias}'] = s.demanda_proyectada
-        fila[f'sugerida_{s.horizonte_dias}'] = s.cantidad_sugerida
-    metricas = (MetricaModelo.objects.filter(version_modelo=predicciones.first().version_modelo)
-                .order_by('insumo_id', '-metrica_id'))
-    for m in metricas:
-        if m.insumo_id in filas and 'mape' not in filas[m.insumo_id]:
-            filas[m.insumo_id]['mape'] = m.mape
+    nombres_motivo = dict(FactMerma.MOTIVOS)
+    motivos = [{'nombre': nombres_motivo.get(m['motivo'], m['motivo']), 'registros': m['n'], 'total': pesos(m['total']),
+                'porcentaje': float(m['total'] / total * 100) if total else 0}
+               for m in periodo.values('motivo').annotate(n=Count('pk'), total=Sum('costo_total')).order_by('-total')]
+    top = [{'nombre': i['insumo__nombre'], 'unidad': i['insumo__unidad_medida'], 'cantidad': i['cantidad'],
+            'total': pesos(i['total']), 'veces': i['n']}
+           for i in (periodo.values('insumo__nombre', 'insumo__unidad_medida')
+                     .annotate(cantidad=Sum('cantidad'), total=Sum('costo_total'), n=Count('pk')).order_by('-total')[:5])]
 
-    return render(request, 'dashboard/proyeccion.html', {
-        'generacion': generacion,
-        'desde': pred[0].fecha_objetivo,
-        'hasta': pred[-1].fecha_objetivo,
-        'insumos': insumos,
-        'elegido': elegido,
-        'grafico': grafico,
-        'sugerencias': list(filas.values()),
+    # Tendencia: pesos perdidos en cada uno de los últimos 12 meses
+    indice_mes = hasta.year * 12 + hasta.month - 1 - (MESES_TENDENCIA - 1)
+    inicio_tendencia = date(indice_mes // 12, indice_mes % 12 + 1, 1)
+    por_mes = {m['mes'].date() if hasattr(m['mes'], 'date') else m['mes']: float(m['total'])
+               for m in (FactMerma.objects.filter(fecha__gte=inicio_tendencia, fecha__lte=hasta)
+                         .annotate(mes=TruncMonth('fecha')).values('mes').annotate(total=Sum('costo_total')))}
+    meses, actual = [], inicio_tendencia
+    while actual <= hasta:
+        meses.append(actual)
+        actual = (actual + timedelta(days=32)).replace(day=1)
+    grafico = {'etiquetas': [f'{MESES[m.month - 1]} {m:%y}' for m in meses], 'valores': [por_mes.get(m, 0) for m in meses]}
+
+    return render(request, 'dashboard/mermas.html', {
+        'desde': desde, 'hasta': hasta, 'periodos': PERIODOS_MERMAS, 'dias_elegidos': dias,
+        'total': pesos(total), 'registros': periodo.count(),
+        'cambio': abs(cambio) if cambio is not None else None, 'baja': cambio is not None and cambio < 0,
+        'igual': cambio is not None and round(cambio) == 0,
+        'porcentaje_compras': float(merma_perecibles / compras * 100) if compras else None,
+        'motivos': motivos, 'top': top, 'grafico': grafico,
     })
+
+
+# ---------------------------------------------------------------------------
+# Bitácora: quién hizo qué (solo Administrador)
+# ---------------------------------------------------------------------------
+
+NOMBRES_ACCION = {
+    'inicio_sesion': 'Inició sesión', 'cierre_sesion': 'Cerró sesión', 'login_bloqueado': 'Inicio de sesión bloqueado',
+    'clave_cambiada': 'Cambió su contraseña', 'compra_ajustada': 'Ajustó una compra', 'compra_marcada': 'Marcó como comprada',
+    'compra_deshecha': 'Volvió a lo sugerido', 'lista_descargada': 'Descargó la lista de compras',
+}
+
+
+@requiere_rol(ADMINISTRADOR)
+def bitacora(request):
+    registros = BitacoraAccion.objects.all()
+    pagina = Paginator(registros, 50).get_page(request.GET.get('pagina'))
+    for r in pagina:
+        r.accion_texto = NOMBRES_ACCION.get(r.accion, r.accion)
+    return render(request, 'dashboard/bitacora.html', {'pagina': pagina})
+
