@@ -1,0 +1,18 @@
+# Lo que NO se copia a la imagen de despliegue/Dockerfile (no afecta el trabajo local)
+.git
+.claude
+venv
+**/__pycache__
+**/*.pyc
+.env
+logs
+staticfiles
+bases
+evaluacion
+respaldos
+archivados
+datos
+Dataset nuevo
+demo_rediseno.sqlite3
+*.docx
+*.dump
