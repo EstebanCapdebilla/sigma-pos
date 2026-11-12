@@ -82,7 +82,14 @@ p { margin: 0; }
 /* =====================================================================
    Estructura: menú lateral + área de trabajo
    ===================================================================== */
-.app { display: grid; grid-template-columns: var(--ancho-lateral) minmax(0, 1fr); min-height: 100vh; }
+.app { display: grid; grid-template-columns: var(--ancho-lateral) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns 0.22s ease; }
+
+/* En computador, el botón de la barra superior oculta o muestra el menú lateral
+   (se recuerda con la cookie sigma_lateral; ver sigma.js) */
+@media (min-width: 901px) {
+    body.lateral-oculto .app { grid-template-columns: 0 minmax(0, 1fr); }
+    body.lateral-oculto .lateral { visibility: hidden; padding-left: 0; padding-right: 0; overflow: hidden; }
+}
 
 .lateral {
     position: sticky;
@@ -189,7 +196,6 @@ p { margin: 0; }
     border-bottom: 1px solid var(--borde);
 }
 
-.boton-menu { display: none; }
 .migas { color: var(--texto-tenue); font-size: 0.9rem; }
 .migas strong { color: var(--texto); }
 .barra-superior .derecha { display: flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -207,7 +213,7 @@ p { margin: 0; }
     font-weight: 600;
 }
 
-.contenido { max-width: 1240px; margin: 0 auto; padding: 26px 28px 48px; }
+.contenido { max-width: 1480px; margin: 0 auto; padding: 26px 28px 48px; }
 
 /* Encabezado de cada página */
 .encabezado-pagina { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; margin-bottom: 22px; }
@@ -229,7 +235,6 @@ p { margin: 0; }
     }
     body.menu-abierto .lateral { transform: none; }
     body.menu-abierto::after { content: ""; position: fixed; inset: 0; z-index: 40; background: rgba(43, 30, 23, 0.45); }
-    .boton-menu { display: inline-flex; }
     .barra-superior { padding: 10px 16px; }
     .contenido { padding: 18px 16px 40px; }
     .chip-fecha .texto-largo { display: none; }
@@ -460,8 +465,20 @@ input:focus { border-color: var(--primario); }
 .tabla tr[hidden] { display: none; }
 .tabla .grande { font-size: 1.05rem; font-weight: 800; }
 
-/* Columnas secundarias: se esconden en pantallas medianas (su dato sigue en los globos y en el detalle) */
-@media (max-width: 1360px) and (min-width: 861px) { .tabla .col-extra { display: none; } }
+/* Columnas secundarias: se esconden cuando el espacio de la tabla no alcanza para todas
+   (su dato sigue en los globos y en el detalle). Se mide el ancho real de la tabla, no el de
+   la pantalla, así se vuelven a mostrar al ocultar el menú lateral. */
+.tabla-envoltura { container-type: inline-size; }
+@media (min-width: 861px) {
+    @container (max-width: 1259px) { .tabla .col-extra { display: none; } }
+    /* Pantallas de 1280 px con el menú abierto: celdas un poco más juntas para que no aparezca la barra */
+    @container (max-width: 1000px) {
+        .tabla th, .tabla td { padding-left: 7px; padding-right: 7px; }
+        .tabla th:first-child, .tabla td:first-child { padding-left: 18px; }
+        .tabla th:last-child, .tabla td:last-child { padding-right: 18px; }
+    }
+}
+.tabla .accion .boton { padding: 8px 13px; }
 
 .th-con-ayuda { display: inline-flex; align-items: center; gap: 6px; }
 .th-con-ayuda .info { width: 18px; height: 18px; font-size: 0.68rem; text-transform: none; }
