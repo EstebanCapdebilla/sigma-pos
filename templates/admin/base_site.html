@@ -1,0 +1,42 @@
+{% extends "admin/base.html" %}
+{% comment %}
+  Panel de administración de Django con la estética de SIGMA.
+  Mantiene la misma distribución, enlaces y botones del panel original; solo cambia
+  el encabezado (logo de SIGMA) y agrega la hoja de estilos dashboard/admin_sigma.css,
+  que va al final para quedar por encima de los estilos de Django.
+{% endcomment %}
+{% load i18n static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block responsive %}
+    {{ block.super }}
+    <link rel="icon" type="image/svg+xml" href="{% static 'dashboard/logo/sigma-icono.svg' %}">
+    <link rel="stylesheet" href="{% static 'dashboard/admin_sigma.css' %}">
+{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+    <a href="{% url 'admin:index' %}">
+        <img src="{% static 'dashboard/logo/sigma-logo-claro.svg' %}" alt="SIGMA" width="116" height="30">
+        <span class="sigma-separador" aria-hidden="true"></span>
+        <span class="sigma-panel">Administración</span>
+    </a>
+</div>
+{% if user.is_anonymous %}
+  {% include "admin/color_theme_toggle.html" %}
+{% endif %}
+{% endblock %}
+
+{# Los mismos enlaces del panel de Django, pero sin las barras «/» entre ellos (se ven como botones) #}
+{% block userlinks %}
+    {% if site_url %}<a href="{{ site_url }}">{% translate 'View site' %}</a>{% endif %}
+    {% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">{% translate 'Change password' %}</a>{% endif %}
+    <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
+        {% csrf_token %}
+        <button type="submit">{% translate 'Log out' %}</button>
+    </form>
+    {% include "admin/color_theme_toggle.html" %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
