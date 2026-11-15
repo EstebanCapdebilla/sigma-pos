@@ -680,5 +680,25 @@ ul.messagelist li {
 .selector .selector-filter { border: 0; border-bottom: 1px solid var(--sigma-borde); }
 .selector select { border: 0; border-radius: 0; }
 
+/* ---------- Ayuda sobre la tabla de insumos (templates/admin/dashboard/diminsumo/change_list.html) ---------- */
+.sigma-ayuda {
+    margin: 0 0 18px;
+    padding: 12px 16px;
+    border: 1px solid var(--sigma-borde);
+    border-left: 3px solid var(--sigma-primario);
+    border-radius: var(--sigma-radio-chico);
+    background: var(--sigma-superficie);
+    box-shadow: var(--sigma-sombra);
+}
+.sigma-ayuda summary { color: var(--sigma-primario); font-weight: 700; cursor: pointer; }
+.sigma-ayuda dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 18px;
+    margin: 12px 0 2px;
+}
+.sigma-ayuda dt { color: var(--sigma-texto); font-weight: 700; }
+.sigma-ayuda dd { margin: 0; color: var(--sigma-texto-suave); }
+
 /* ---------- Pie ---------- */
 #footer { padding: 0 32px 24px; color: var(--sigma-texto-tenue); }

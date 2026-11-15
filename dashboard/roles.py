@@ -73,4 +73,12 @@ def contexto_roles(request):
         'rol_usuario': nombre_rol(user),
         'puede_admin': es_administrador(user),
         'puede_operar': tiene_rol(user),
+        # Issue #3: insumos nuevos de Odoo que nadie ha revisado. Es una función: la consulta solo se hace
+        # en las páginas que muestran el aviso (Inicio y el panel).
+        'insumos_sin_revisar': insumos_sin_revisar,
     }
+
+
+def insumos_sin_revisar():
+    from .models import DimInsumo
+    return list(DimInsumo.objects.filter(revisado=False).order_by('nombre').values_list('nombre', flat=True))

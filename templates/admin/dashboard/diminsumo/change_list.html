@@ -1,0 +1,30 @@
+{% extends "admin/change_list.html" %}
+{% comment %}
+  Lista de insumos del panel: explica qué significa cada columna antes de la tabla,
+  para que el administrador sepa qué está marcando. Los textos largos de cada campo
+  están en dashboard/models.py (help_text) y se ven al abrir un insumo.
+{% endcomment %}
+
+{% block content %}
+<details class="sigma-ayuda" open>
+    <summary>¿Qué significa cada columna?</summary>
+    <dl>
+        <dt>Crítico</dt>
+        <dd>Insumo clave para preparar los platos. <strong>SIGMA proyecta su consumo y lo muestra en Compras</strong> con una cantidad sugerida.
+            Si no está marcado, solo aparece en Inventario (stock frente al mínimo) y su compra queda a tu criterio.</dd>
+        <dt>Stock mínimo</dt>
+        <dd>Cantidad que siempre debería quedar como respaldo. La compra sugerida busca dejar el stock sobre este mínimo.
+            Si en Odoo tiene una regla de reabastecimiento, manda el valor de Odoo.</dd>
+        <dt>Perecible</dt>
+        <dd>Se echa a perder rápido (carnes, verduras, pan). Se identifica en Inventario y se compara con lo que se bota en Mermas.</dd>
+        <dt>Vida útil (días)</dt>
+        <dd>Cuántos días dura en buen estado. La compra sugerida no cubre más días que estos.</dd>
+        <dt>Consumo semanal estimado</dt>
+        <dd>Solo para insumos con menos de 8 semanas de historia: cuánto se usa en una semana normal, mientras SIGMA junta datos para proyectarlo.</dd>
+        <dt>Revisado</dt>
+        <dd>Los insumos nuevos que llegan desde Odoo entran sin revisar y como no críticos. Al guardar el insumo queda revisado;
+            si decides no cambiar nada, selecciónalo y usa la acción «Marcar como revisados».</dd>
+    </dl>
+</details>
+{{ block.super }}
+{% endblock %}

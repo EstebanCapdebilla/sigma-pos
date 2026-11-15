@@ -49,14 +49,35 @@ class DimInsumo(models.Model):
     nombre = models.CharField(max_length=150)
     unidad_medida = models.CharField(max_length=10)  # kg, L, u
     costo_unitario = models.DecimalField(max_digits=10, decimal_places=2)
-    stock_minimo = models.DecimalField(max_digits=10, decimal_places=3, default=0)
-    vida_util_dias = models.SmallIntegerField(null=True, blank=True)
-    es_perecible = models.BooleanField(default=False)
-    es_critico = models.BooleanField(default=False)  # se proyecta con el modelo
+    # Los textos de ayuda se muestran en el panel (Usuarios e insumos → Insumos) para que el administrador
+    # sepa qué está marcando
+    stock_minimo = models.DecimalField(
+        'stock mínimo', max_digits=10, decimal_places=3, default=0,
+        help_text='Cantidad que siempre debería quedar como respaldo. La compra sugerida busca dejar el stock sobre este '
+                  'mínimo. Si el insumo tiene una regla de reabastecimiento en Odoo, este valor se reemplaza por el de Odoo '
+                  'en cada actualización.')
+    vida_util_dias = models.SmallIntegerField(
+        'vida útil (días)', null=True, blank=True,
+        help_text='Cuántos días dura en buen estado. Si lo indicas, la compra sugerida no cubre más días que estos, '
+                  'para no comprar algo que se va a echar a perder.')
+    es_perecible = models.BooleanField(
+        'perecible', default=False,
+        help_text='Se echa a perder rápido (carnes, verduras, pan). Se identifica en Inventario y en Mermas se compara '
+                  'cuánto se bota frente a lo que se compra.')
+    es_critico = models.BooleanField(
+        'crítico', default=False,
+        help_text='Márcalo si el insumo es clave para preparar los platos. SIGMA proyecta su consumo y lo muestra en '
+                  'Compras con una cantidad sugerida. Si no lo marcas, solo aparece en Inventario (stock frente al mínimo) '
+                  'y su compra queda a tu criterio.')
     # Solo para insumos con menos de 8 semanas de historia: el modelo todavía no puede proyectarlos
     consumo_semanal_estimado = models.DecimalField(
         'consumo semanal estimado', max_digits=10, decimal_places=3, null=True, blank=True,
         help_text='Cuánto se usa en una semana normal. Solo se usa mientras el insumo tenga menos de 8 semanas de historia.')
+    # Issue #3: el ETL crea los insumos nuevos de Odoo sin revisar; se marca al guardarlo en el panel
+    revisado = models.BooleanField(
+        'revisado', default=False,
+        help_text='Se marca solo al guardar el insumo en el panel. Los insumos nuevos que llegan desde Odoo quedan sin '
+                  'revisar y SIGMA avisa en Inicio hasta que alguien los configure.')
 
     class Meta:
         db_table = 'dim_insumo'

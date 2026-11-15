@@ -1,0 +1,17 @@
+{% extends "admin/index.html" %}
+{% comment %}
+  Inicio del panel: agrega el aviso de insumos nuevos sin revisar (issue #3) sobre la lista de secciones.
+{% endcomment %}
+
+{% block content %}
+{% with nuevos=insumos_sin_revisar %}{% if nuevos %}
+<ul class="messagelist">
+    <li class="warning">
+        <strong>{{ nuevos|length }} insumo{{ nuevos|pluralize }} nuevo{{ nuevos|pluralize }} sin revisar</strong>
+        ({% for n in nuevos %}{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}).
+        <a href="{% url 'admin:dashboard_diminsumo_changelist' %}?revisado__exact=0">Revisarlos en Insumos</a>
+    </li>
+</ul>
+{% endif %}{% endwith %}
+{{ block.super }}
+{% endblock %}
