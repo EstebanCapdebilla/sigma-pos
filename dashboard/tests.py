@@ -35,9 +35,11 @@ class DatosSigma(TestCase):
         for i in range(60):
             fecha(HOY - timedelta(days=i))
         cls.pan = DimInsumo.objects.create(nombre='Pan frica', unidad_medida='u', costo_unitario=Decimal('150'),
-                                           stock_minimo=Decimal('20'), vida_util_dias=2, es_perecible=True, es_critico=True)
+                                           stock_minimo=Decimal('20'), vida_util_dias=2, es_perecible=True, es_critico=True,
+                                           revisado=True)
         cls.tomate = DimInsumo.objects.create(nombre='=Tomate', unidad_medida='kg', costo_unitario=Decimal('1200'),
-                                              stock_minimo=Decimal('3'), vida_util_dias=7, es_perecible=True, es_critico=True)
+                                              stock_minimo=Decimal('3'), vida_util_dias=7, es_perecible=True, es_critico=True,
+                                              revisado=True)
         for i in range(7):
             d = HOY - timedelta(days=i)
             FactVenta.objects.create(ticket=f'T{i}', fecha_id=d, fecha_hora=datetime(d.year, d.month, d.day, 13, tzinfo=CL),
@@ -346,3 +348,51 @@ class ComprasConPocaHistoriaTests(DatosSigma):
         self.client.force_login(self.encargado)
         r = self.client.get(reverse('dashboard:sugerencias'))
         self.assertContains(r, '>Estimado<')
+
+
+class InsumosSinRevisarTests(DatosSigma):
+    """Issue #3: los insumos nuevos que crea el ETL quedan sin revisar y SIGMA avisa hasta que alguien los configure."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin.is_staff = True
+        self.admin.save()
+        # Así lo crea el ETL: sin marcar como crítico y sin revisar
+        self.nuevo = DimInsumo.objects.create(nombre='Salsa de ajo', unidad_medida='kg', costo_unitario=Decimal('900'))
+
+    def test_inicio_avisa_insumo_nuevo_con_enlace_al_panel(self):
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse('dashboard:inicio'))
+        self.assertContains(r, '1 insumo nuevo sin revisar')
+        self.assertContains(r, 'Salsa de ajo')
+        self.assertContains(r, '?revisado__exact=0')
+
+    def test_encargado_ve_el_aviso_sin_enlace(self):
+        self.client.force_login(self.encargado)
+        r = self.client.get(reverse('dashboard:inicio'))
+        self.assertContains(r, 'Pídele al administrador que los revise')
+        self.assertNotContains(r, '?revisado__exact=0')
+
+    def test_panel_avisa_y_explica_las_columnas(self):
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get('/admin/'), '1 insumo nuevo sin revisar')
+        r = self.client.get('/admin/dashboard/diminsumo/')
+        self.assertContains(r, '¿Qué significa cada columna?')
+        self.assertContains(r, 'SIGMA proyecta su consumo y lo muestra en Compras')
+
+    def test_guardar_en_el_panel_lo_marca_como_revisado(self):
+        self.client.force_login(self.admin)
+        r = self.client.post(f'/admin/dashboard/diminsumo/{self.nuevo.pk}/change/', {
+            'es_critico': 'on', 'stock_minimo': '2', 'vida_util_dias': '10', 'consumo_semanal_estimado': '3', '_save': 'Guardar'})
+        self.assertEqual(r.status_code, 302)
+        self.nuevo.refresh_from_db()
+        self.assertTrue(self.nuevo.revisado)
+        self.assertTrue(self.nuevo.es_critico)
+        self.assertNotContains(self.client.get(reverse('dashboard:inicio')), 'sin revisar')
+
+    def test_accion_marca_revisado_sin_cambiar_lo_demas(self):
+        self.client.force_login(self.admin)
+        self.client.post('/admin/dashboard/diminsumo/', {'action': 'marcar_revisados', '_selected_action': [self.nuevo.pk]})
+        self.nuevo.refresh_from_db()
+        self.assertTrue(self.nuevo.revisado)
+        self.assertFalse(self.nuevo.es_critico)

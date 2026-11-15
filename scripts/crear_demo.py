@@ -86,7 +86,7 @@ DATOS_INSUMOS = [
     ('Bebida lata', 'u', 650, 48, 180, False, False, 26),
 ]
 insumos = [DimInsumo.objects.create(nombre=n, unidad_medida=u, costo_unitario=Decimal(c), stock_minimo=Decimal(str(m)),
-                                    vida_util_dias=v, es_perecible=p, es_critico=cr)
+                                    vida_util_dias=v, es_perecible=p, es_critico=cr, revisado=True)
            for n, u, c, m, v, p, cr, _ in DATOS_INSUMOS]
 base_consumo = {i.insumo_id: b for i, (*_, b) in zip(insumos, DATOS_INSUMOS)}
 FACTOR_DIA = {1: 0.75, 2: 0.8, 3: 0.9, 4: 1.0, 5: 1.45, 6: 1.6, 7: 1.15}

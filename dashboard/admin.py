@@ -10,14 +10,28 @@ from .models import BitacoraAccion, DiaCerrado, DimInsumo, HorarioLocal
 
 @admin.register(DimInsumo)
 class InsumoAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'unidad_medida', 'stock_minimo', 'vida_util_dias', 'es_perecible', 'es_critico',
+    # La explicación de cada columna está en templates/admin/dashboard/diminsumo/change_list.html
+    list_display = ('nombre', 'revisado', 'unidad_medida', 'stock_minimo', 'vida_util_dias', 'es_perecible', 'es_critico',
                     'consumo_semanal_estimado', 'costo_unitario')
     list_editable = ('stock_minimo', 'vida_util_dias', 'es_perecible', 'es_critico', 'consumo_semanal_estimado')
-    list_filter = ('es_perecible', 'es_critico', 'unidad_medida')
+    list_filter = ('revisado', 'es_perecible', 'es_critico', 'unidad_medida')
     search_fields = ('nombre',)
-    ordering = ('nombre',)
+    ordering = ('revisado', 'nombre')  # los insumos nuevos sin revisar quedan arriba
+    actions = ('marcar_revisados',)
     # Nombre, unidad y costo vienen de Odoo: se editan allá para no perder el cambio en el próximo ETL
-    readonly_fields = ('odoo_product_id', 'nombre', 'unidad_medida', 'costo_unitario')
+    readonly_fields = ('odoo_product_id', 'nombre', 'unidad_medida', 'costo_unitario', 'revisado')
+    fields = ('nombre', 'unidad_medida', 'costo_unitario', 'es_critico', 'stock_minimo', 'es_perecible', 'vida_util_dias',
+              'consumo_semanal_estimado', 'revisado', 'odoo_product_id')
+
+    def save_model(self, request, obj, form, change):
+        # Guardar un insumo (en su ficha o en la tabla) cuenta como revisarlo
+        obj.revisado = True
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description='Marcar como revisados (sin cambiar nada más)')
+    def marcar_revisados(self, request, queryset):
+        n = queryset.filter(revisado=False).update(revisado=True)
+        self.message_user(request, f'{n} insumo(s) marcados como revisados.')
 
     def has_add_permission(self, request):
         return False  # los insumos nacen en Odoo
