@@ -17,6 +17,7 @@ urlpatterns = [
     path('mermas/', views.mermas, name='mermas'),
     path('ventas/', views.ventas, name='ventas'),
     path('bitacora/', views.bitacora, name='bitacora'),
+    path('actualizar/', views.actualizar_datos, name='actualizar_datos'),
     # Direcciones antiguas del prototipo: llevan a la página final de Compras
     path('compras-v2/', views.compras_v2_antigua),
     path('proyeccion/', views.compras_v2_antigua),

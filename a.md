@@ -1,3 +1,0 @@
-## Reparto con Codex
-- **Claude (Decisión y revisión):** Diseña la arquitectura, planea el orden de los pasos, resuelve dudas antes de tocar archivos y revisa el resultado final.
-- **Codex (Ejecución y debugging):** Delega automáticamente al subagente `codex-rescue` la escritura de bloques largos de código, refactorizaciones en múltiples archivos y la resolución de errores que no se hayan solucionado tras el primer intento.

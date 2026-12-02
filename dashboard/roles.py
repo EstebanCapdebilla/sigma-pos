@@ -76,7 +76,23 @@ def contexto_roles(request):
         # Issue #3: insumos nuevos de Odoo que nadie ha revisado. Es una función: la consulta solo se hace
         # en las páginas que muestran el aviso (Inicio y el panel).
         'insumos_sin_revisar': insumos_sin_revisar,
+        # Botón «Actualizar datos» del menú: se desactiva mientras corre una actualización
+        'actualizacion_en_curso': actualizacion_en_curso,
     }
+
+
+# Una actualización «en curso» más antigua que esto se da por colgada y se puede lanzar otra
+MINUTOS_ACTUALIZACION = 30
+
+
+def actualizacion_en_curso():
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from .models import EjecucionPipeline
+    limite = timezone.now() - timedelta(minutes=MINUTOS_ACTUALIZACION)
+    return EjecucionPipeline.objects.filter(estado='EN_CURSO', inicio__gte=limite).first()
 
 
 def insumos_sin_revisar():

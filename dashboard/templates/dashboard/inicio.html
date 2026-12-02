@@ -7,6 +7,9 @@
 
 {% block titulo %}Resumen del local{% endblock %}
 
+{# Mientras corre una actualización, la página se recarga sola cada 5 segundos para mostrar el avance #}
+{% block cabeza %}{% if actualizacion.en_curso %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+
 {% block contenido %}
 
     <div class="encabezado-pagina">
@@ -30,6 +33,31 @@
             </div>
         </section>
     {% else %}
+
+        {# ---------- Actualización lanzada con el botón «Actualizar datos» ---------- #}
+        {% if actualizacion and puede_admin %}
+            {% if actualizacion.en_curso %}
+                <div class="caja-clave aviso-historial" role="status">
+                    <strong>Actualizando los datos…</strong>
+                    {% if actualizacion.fin_etl %}Datos de Odoo listos en {{ actualizacion.duracion_etl }} s; ahora se calcula la proyección.{% else %}Copiando ventas, compras, mermas y stock desde Odoo.{% endif %}
+                    Comenzó a las {{ actualizacion.inicio|time:"H:i:s" }}. Esta página se recarga sola.
+                </div>
+            {% elif actualizacion.reciente and actualizacion.estado == 'OK' %}
+                <div class="caja-clave consejo aviso-historial" role="status">
+                    <strong>Datos actualizados en {{ actualizacion.duracion }} segundos:</strong>
+                    {{ actualizacion.duracion_etl }} s copiando desde Odoo y {{ actualizacion.duracion_proyeccion }} s calculando la proyección.
+                    <a href="{% url 'dashboard:sugerencias' %}">Ver la nueva lista de Compras →</a>
+                </div>
+            {% elif actualizacion.reciente and actualizacion.estado == 'ERROR' or actualizacion.colgada %}
+                <div class="caja-clave aviso-historial" role="alert">
+                    <strong class="mal">La actualización no terminó bien.</strong>
+                    {% if actualizacion.colgada %}Lleva demasiado tiempo sin terminar.{% else %}{{ actualizacion.primera_linea }}{% endif %}
+                    Revisa que Odoo esté encendido y vuelve a intentarlo.
+                </div>
+            {% endif %}
+        {% endif %}
+
+        {% include 'dashboard/_aviso_datos_atrasados.html' %}
 
         {# ---------- Lo importante hoy, en una frase ---------- #}
         <section class="resumen-hoy" aria-label="Lo importante hoy">
@@ -189,6 +217,11 @@
             {% if ultima_proyeccion %}
                 <span class="dato-tip" data-tip-titulo="Proyección" data-tip="Es el cálculo de cuánto se va a gastar de cada insumo en los próximos días. Con eso se arma la lista de Compras.">
                     <span class="punto"></span>Última proyección el {{ ultima_proyeccion|date:"j \d\e F, H:i" }}
+                </span>
+            {% endif %}
+            {% if actualizacion.estado == 'OK' %}
+                <span class="dato-tip" data-tip-titulo="Actualización manual" data-tip="La última vez que se usó «Actualizar datos»: cuánto demoró en total, copiando desde Odoo y calculando la proyección.">
+                    <span class="punto"></span>Última actualización manual: {{ actualizacion.duracion }} s (Odoo {{ actualizacion.duracion_etl }} s, proyección {{ actualizacion.duracion_proyeccion }} s)
                 </span>
             {% endif %}
         </footer>

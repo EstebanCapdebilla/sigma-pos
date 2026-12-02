@@ -1,10 +1,14 @@
 import calendar
 import csv
 import math
+import os
+import subprocess
+import sys
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -16,13 +20,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .roles import ADMINISTRADOR, requiere_rol
+from .roles import ADMINISTRADOR, actualizacion_en_curso, requiere_rol
 from .seguridad import anotar
 
 from .models import (
     BitacoraAccion,
     DimFecha,
     DimInsumo,
+    EjecucionPipeline,
     EtlEjecucion,
     FactCompra,
     FactConsumoInsumo,
@@ -210,7 +215,75 @@ def inicio(request):
         'alertas': alertas,
         'ultima_proyeccion': generacion,
         'ultimo_etl': EtlEjecucion.objects.order_by('-inicio').first(),
+        'datos_atrasados': datos_atrasados(),
+        'actualizacion': ultima_actualizacion(),
     })
+
+
+# ---------------------------------------------------------------------------
+# Estado de los datos y botón «Actualizar datos»
+# ---------------------------------------------------------------------------
+
+# Si el ETL no ha terminado bien en más de este número de días, se avisa en Inicio y en Compras
+DIAS_DATOS_ATRASADOS = 1
+# El resultado de una actualización manual se muestra en Inicio durante estos minutos
+MINUTOS_RESULTADO = 15
+
+
+def datos_atrasados():
+    """Fecha de la última copia desde Odoo que terminó bien, si es más antigua de lo esperado (si no, None).
+
+    Se basa en cuándo corrió el ETL, no en la última venta: un día sin ventas no es un problema de datos.
+    """
+    ultimo = EtlEjecucion.objects.filter(estado='OK').exclude(fin=None).order_by('-fin').first()
+    if ultimo is None:
+        return {'fecha': None}
+    fecha = timezone.localtime(ultimo.fin).date()
+    return {'fecha': fecha} if (timezone.localdate() - fecha).days > DIAS_DATOS_ATRASADOS else None
+
+
+def ultima_actualizacion():
+    """La última actualización lanzada con el botón, con lo que hay que mostrar de ella en Inicio."""
+    a = EjecucionPipeline.objects.first()
+    if a is None:
+        return None
+    a.en_curso = a.estado == 'EN_CURSO' and a == actualizacion_en_curso()
+    a.colgada = a.estado == 'EN_CURSO' and not a.en_curso
+    a.reciente = a.fin is not None and timezone.now() - a.fin <= timedelta(minutes=MINUTOS_RESULTADO)
+    a.primera_linea = a.mensaje.splitlines()[0] if a.mensaje else ''
+    return a
+
+
+def lanzar_pipeline(registro):
+    """Lanza scripts/pipeline.py en otro proceso: la página responde de inmediato y no se corta si demora."""
+    opciones = {'cwd': settings.BASE_DIR, 'stdin': subprocess.DEVNULL, 'stdout': subprocess.DEVNULL,
+                'stderr': subprocess.DEVNULL}
+    if os.name == 'nt':
+        opciones['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+    else:
+        opciones['start_new_session'] = True
+    subprocess.Popen([sys.executable, str(settings.BASE_DIR / 'scripts' / 'pipeline.py'), '--registro', str(registro.pk)],
+                     **opciones)
+
+
+@require_POST
+@requiere_rol(ADMINISTRADOR)
+def actualizar_datos(request):
+    """Botón del menú: copia los datos de Odoo y recalcula las sugerencias ahora (ETL + proyección rápida)."""
+    if actualizacion_en_curso():
+        messages.info(request, 'Ya hay una actualización en curso. Espera a que termine.')
+        return redirect('dashboard:inicio')
+    registro = EjecucionPipeline.objects.create(inicio=timezone.now(), usuario=request.user)
+    try:
+        lanzar_pipeline(registro)
+    except OSError as e:
+        registro.estado, registro.fin, registro.mensaje = 'ERROR', timezone.now(), f'No se pudo iniciar: {e}'
+        registro.save(update_fields=['estado', 'fin', 'mensaje'])
+        messages.error(request, 'No se pudo iniciar la actualización.')
+    else:
+        anotar(request, 'datos_actualizados', f'Actualización #{registro.pk}')
+        messages.success(request, 'Actualizando los datos desde Odoo. Inicio muestra el avance y cuánto demora.')
+    return redirect('dashboard:inicio')
 
 
 # ---------------------------------------------------------------------------
@@ -381,6 +454,12 @@ def filas_compras(fecha_ref):
     return filas, generacion
 
 
+def dias_cubiertos(generacion):
+    """Primer y último día que cubre la lista de Compras (los próximos HORIZONTE_INICIO días de la proyección)."""
+    desde = PrediccionDemanda.objects.filter(fecha_generacion=generacion).aggregate(f=Min('fecha_objetivo'))['f']
+    return (desde, desde + timedelta(days=HORIZONTE_INICIO - 1)) if desde else None
+
+
 def leer_insumo(request):
     try:
         return int(request.GET.get('insumo', ''))
@@ -417,6 +496,8 @@ def sugerencias(request):
         'fecha_ref': fecha_ref,
         'generacion': generacion,
         'horizonte': HORIZONTE_INICIO,
+        'cubre': dias_cubiertos(generacion),
+        'datos_atrasados': datos_atrasados(),
         'filas': filas,
         'pendientes': len(por_comprar),
         'compradas': sum(1 for f in filas if f['estado'] == 'comprada'),
@@ -775,6 +856,7 @@ NOMBRES_ACCION = {
     'inicio_sesion': 'Inició sesión', 'cierre_sesion': 'Cerró sesión', 'login_bloqueado': 'Inicio de sesión bloqueado',
     'clave_cambiada': 'Cambió su contraseña', 'compra_ajustada': 'Ajustó una compra', 'compra_marcada': 'Marcó como comprada',
     'compra_deshecha': 'Volvió a lo sugerido', 'lista_descargada': 'Descargó la lista de compras',
+    'datos_actualizados': 'Actualizó los datos desde Odoo',
 }
 
 
