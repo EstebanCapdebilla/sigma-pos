@@ -2,12 +2,15 @@
 
 Este manual monta SIGMA en **una instancia EC2 con Ubuntu**, tal como funcionaría en producción: Odoo (POS), las dos bases de datos, el dashboard y el pipeline programado, todo con Docker Compose.
 
-Es una **demostración**: va por `http`, sin dominio ni certificado. El desarrollo sigue en el computador local como siempre; esta carpeta (`despliegue/`) solo se usa en el servidor.
+Es una **demostración**: va por `http`, sin certificado. Delante va **Nginx**, que deja un solo puerto público (80) y reparte por nombre usando `sslip.io` (un servicio gratis que convierte la IP escrita en el nombre en esa misma IP; no hay que registrar nada). El desarrollo sigue en el computador local como siempre; esta carpeta (`despliegue/`) solo se usa en el servidor.
 
 ```
 Navegador ──► EC2 Ubuntu (Docker Compose)
-               ├─ web        dashboard de SIGMA        http://IP
-               ├─ odoo       POS e inventario           http://IP:8069
+               ├─ nginx      única entrada, puerto 80
+               │    ├─ http://sigma.IP-CON-GUIONES.sslip.io (o http://IP) ─► web
+               │    └─ http://odoo.IP-CON-GUIONES.sslip.io               ─► odoo
+               ├─ web        dashboard de SIGMA        (sin puerto público)
+               ├─ odoo       POS e inventario           (8069 abierto solo mientras se prueba Nginx)
                ├─ db_odoo    PostgreSQL de Odoo         (sin acceso desde afuera)
                ├─ db_django  PostgreSQL analítico       (sin acceso desde afuera)
                └─ pipeline   ETL + proyección           lo lanza cron cada madrugada
@@ -18,7 +21,8 @@ Archivos de esta carpeta:
 | Archivo | Para qué |
 |---|---|
 | `Dockerfile` | Imagen con Django, el ETL y Prophet (la usan `web` y `pipeline`) |
-| `docker-compose.servidor.yml` | Se suma al `docker-compose.yml` de la raíz: agrega `web` y `pipeline` y publica los puertos 80 y 8069 |
+| `docker-compose.servidor.yml` | Se suma al `docker-compose.yml` de la raíz: agrega `nginx`, `web` y `pipeline`; publica el puerto 80 (y por ahora el 8069) |
+| `nginx.conf` | Reparte las visitas: `odoo.*` va a Odoo y todo lo demás a SIGMA |
 | `restaurar_bases.sh` | Carga los respaldos de la Release de GitHub y aplica las migraciones |
 | `correr_pipeline.sh` | Datos desde Odoo + proyección (a mano o con cron) |
 | `prueba-local.yml` | Solo para probar el modo servidor en el PC (paso 0); en AWS no se usa |
@@ -66,7 +70,9 @@ Las variables `$env:` duran hasta cerrar esa ventana de PowerShell; en otra vent
      |---|---|---|
      | SSH | 22 | My IP |
      | HTTP | 80 | My IP (o Anywhere durante la presentación) |
-     | Custom TCP | 8069 | My IP (o Anywhere durante la presentación) |
+     | Custom TCP | 8069 | My IP (temporal: se borra cuando Odoo funcione por `odoo.…sslip.io`) |
+
+     Para entrar desde otra red (por ejemplo, la casa y la sede) agrega una regla por cada IP; no reemplaces las existentes.
    - **Storage:** 30 GB, gp3
 4. **Launch instance**.
 5. **IP fija:** *EC2 → Elastic IPs → Allocate Elastic IP address* y luego *Actions → Associate* con la instancia `sigma-demo`. Así la dirección no cambia cuando el laboratorio se detiene y vuelve a encender. En adelante, `IP` es esa dirección.
@@ -134,7 +140,7 @@ nano .env
 |---|---|
 | `DJANGO_SECRET_KEY` | La clave que generaste |
 | `DJANGO_DEBUG` | `false` |
-| `DJANGO_ALLOWED_HOSTS` | `IP,localhost` (con la Elastic IP) |
+| `DJANGO_ALLOWED_HOSTS` | `IP,sigma.IP-CON-GUIONES.sslip.io,localhost` (con la Elastic IP) |
 | `DJANGO_HTTPS` | `false` (es una demostración por http) |
 | `WAREHOUSE_PASSWORD`, `ODOO_DB_PASSWORD` | Claves nuevas, inventadas por ti |
 | `ODOO_USER`, `ODOO_PASSWORD` | El usuario con que entras a Odoo (los respaldos traen los mismos usuarios que tu PC). Los usa el ETL |
@@ -155,8 +161,10 @@ docker compose up -d --build
 - `correr_pipeline.sh --completo` trae lo nuevo de Odoo y calcula las sugerencias con la validación del modelo.
 
 Listo:
-- **Dashboard:** `http://IP` (mismos usuarios y contraseñas que en tu PC)
-- **Odoo (POS):** `http://IP:8069`
+- **Dashboard:** `http://sigma.IP-CON-GUIONES.sslip.io` o `http://IP` (mismos usuarios y contraseñas que en tu PC)
+- **Odoo (POS):** `http://odoo.IP-CON-GUIONES.sslip.io` (por ejemplo, para la IP `184.198.241.116`: `http://odoo.184-198-241-116.sslip.io`)
+
+En `.env`, `DJANGO_ALLOWED_HOSTS` debe incluir la IP y el nombre de SIGMA: `IP,sigma.IP-CON-GUIONES.sslip.io,localhost`.
 
 ## 7. Programar el pipeline (cron)
 
@@ -188,7 +196,8 @@ El servidor usa la hora UTC: 04:30 UTC son la 01:30 o 00:30 en Chile, según el 
 | Síntoma | Solución |
 |---|---|
 | La web muestra «Bad Request (400)» | Falta la IP en `DJANGO_ALLOWED_HOSTS` del `.env`. Corrígela y ejecuta `docker compose up -d web` |
-| La página no carga | Revisa que el Security Group permita el puerto 80 (y 8069 para Odoo) desde tu IP |
+| La página no carga | Revisa que el Security Group permita el puerto 80 desde tu IP (cada red tiene su IP: casa y sede son distintas) |
+| El nombre `….sslip.io` no abre, pero la IP sí | Esa red bloquea `sslip.io`. Entra por `http://IP` (SIGMA) y vuelve a abrir el 8069 para Odoo |
 | `restaurar_bases.sh` dice «ya hay datos» | Ya estaba restaurado. Para empezar de cero: `FORZAR=1 ./despliegue/restaurar_bases.sh` (**borra** los datos actuales) |
 | El pipeline falla al conectar con Odoo | Revisa `ODOO_USER` y `ODOO_PASSWORD` en `.env`, y que `docker compose ps` muestre `odoo` corriendo |
 | `permission denied` al usar `docker` | Cierra la sesión y vuelve a entrar (paso 3) |

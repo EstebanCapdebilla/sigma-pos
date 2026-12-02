@@ -4,8 +4,12 @@
 #     docker compose -f docker-compose.yml -f despliegue/docker-compose.servidor.yml up -d --build
 #
 # Queda así:
-#   - web       el dashboard de SIGMA en el puerto 80 (http://IP-DEL-SERVIDOR)
-#   - odoo      además de 127.0.0.1:8019, se publica en el puerto 8069 (http://IP-DEL-SERVIDOR:8069)
+#   - nginx     único punto de entrada, puerto 80; reparte por nombre (ver despliegue/nginx.conf):
+#                 http://sigma.IP-CON-GUIONES.sslip.io (o la IP sola) -> SIGMA
+#                 http://odoo.IP-CON-GUIONES.sslip.io                  -> Odoo
+#   - web       el dashboard de SIGMA, sin puerto público (solo lo ve nginx)
+#   - odoo      en modo proxy; además de 127.0.0.1:8019, sigue publicado en el 8069 (http://IP-DEL-SERVIDOR:8069)
+#               mientras se prueba Nginx. Cuando todo funcione por nombre, se cierra el 8069 en el Security Group.
 #   - pipeline  ETL + proyección; no queda corriendo: lo lanza despliegue/correr_pipeline.sh (a mano o con cron)
 #   - las bases de datos siguen sin puerto público
 #
@@ -28,16 +32,28 @@ x-sigma: &sigma
 
 services:
   odoo:
+    command: ["--proxy-mode"]  # confía en las cabeceras de nginx (dirección y nombre reales del visitante)
     ports:
       - "8069:8069"
 
   web:
     <<: *sigma
     restart: unless-stopped
-    ports:
-      - "80:8000"
+    expose:
+      - "8000"
     volumes:
       - sigma_logs:/app/logs
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+      - odoo
+    ports:
+      - "80:80"
+    volumes:
+      - ./despliegue/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
   pipeline:
     <<: *sigma
