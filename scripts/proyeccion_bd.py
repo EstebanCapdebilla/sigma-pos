@@ -92,6 +92,21 @@ def stock_al_cierre(fecha):
     return {k: max(0.0, v) for k, v in stock.items()}
 
 
+def inicio_y_fecha_stock(ultimo_dia):
+    """Desde qué día proyectar y de qué día tomar el stock.
+
+    El stock es el de la última foto (el ETL deja una cada vez que corre) más los movimientos de ese día:
+    así una recepción registrada hoy en Odoo ya se descuenta de la compra sugerida. La proyección parte
+    el día siguiente a la última venta, pero nunca antes del día de esa foto: si los datos de ventas se
+    quedaron atrás, no tiene sentido sugerir compras para días que ya pasaron.
+    """
+    fecha_stock = FactStockDiario.objects.aggregate(f=Max('fecha'))['f']
+    desde = ultimo_dia + pd.Timedelta(days=1)
+    if fecha_stock is not None and pd.Timestamp(fecha_stock) > desde:
+        desde = pd.Timestamp(fecha_stock)
+    return desde, fecha_stock or ultimo_dia.date()
+
+
 def main():
     rapido = '--rapido' in sys.argv
     criticos = list(DimInsumo.objects.filter(es_critico=True).order_by('insumo_id'))
@@ -105,12 +120,12 @@ def main():
     else:
         ultimo_dia = consumo.index.max()
     abierto = dias_abiertos()
-    desde = ultimo_dia + pd.Timedelta(days=1)
+    desde, fecha_stock = inicio_y_fecha_stock(ultimo_dia)
     cerrados = dias_cerrados(desde.date(), (desde + pd.Timedelta(days=HORIZONTE - 1)).date())
     horario = HorarioLocal.actual()
     abre_por_semana = sum(horario.abre(desde.date() + timedelta(days=n)) for n in range(7))
     generacion = timezone.now().replace(microsecond=0)
-    print(f'Datos hasta {ultimo_dia.date()}; proyectando {HORIZONTE} días desde {desde.date()}.')
+    print(f'Ventas hasta {ultimo_dia.date()}; stock del {fecha_stock}; proyectando {HORIZONTE} días desde {desde.date()}.')
     if cerrados:
         print('Días cerrados en ese tramo (se proyectan en 0): ' + ', '.join(f'{d:%d-%m}' for d in sorted(cerrados)))
 
@@ -140,7 +155,7 @@ def main():
 
     # compra sugerida = demanda proyectada + stock mínimo − stock actual (0 si es negativa);
     # para perecibles el horizonte no supera su vida útil
-    stock = stock_al_cierre(ultimo_dia.date())
+    stock = stock_al_cierre(fecha_stock)
     sugerencias = []
     for insumo in criticos:
         if insumo.insumo_id not in predicciones:

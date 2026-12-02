@@ -268,6 +268,42 @@ class EtlEjecucion(models.Model):
         db_table = 'etl_ejecucion'
 
 
+class EjecucionPipeline(models.Model):
+    """Actualizaciones lanzadas desde la web con «Actualizar datos»: ETL desde Odoo + proyección rápida.
+
+    Guarda cuánto demoró cada parte, para mostrarlo en Inicio. La corrida nocturna programada no pasa por aquí.
+    """
+    ESTADOS = [('EN_CURSO', 'En curso'), ('OK', 'OK'), ('ERROR', 'Error')]
+
+    ejecucion_id = models.BigAutoField(primary_key=True)
+    inicio = models.DateTimeField()
+    fin_etl = models.DateTimeField(null=True, blank=True)
+    fin = models.DateTimeField(null=True, blank=True)
+    estado = models.CharField(max_length=10, choices=ESTADOS, default='EN_CURSO')
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    mensaje = models.TextField(blank=True)
+
+    class Meta:
+        db_table = 'ejecucion_pipeline'
+        ordering = ['-inicio']
+
+    @staticmethod
+    def segundos(desde, hasta):
+        return round((hasta - desde).total_seconds()) if desde and hasta else None
+
+    @property
+    def duracion(self):
+        return self.segundos(self.inicio, self.fin)
+
+    @property
+    def duracion_etl(self):
+        return self.segundos(self.inicio, self.fin_etl)
+
+    @property
+    def duracion_proyeccion(self):
+        return self.segundos(self.fin_etl, self.fin)
+
+
 # ---------------------------------------------------------------------------
 # Calendario del local: qué días abre. Lo define el administrador en el panel.
 # El motor predictivo proyecta 0 en los días cerrados (ver scripts/proyeccion.py).

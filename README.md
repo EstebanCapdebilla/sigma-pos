@@ -9,8 +9,8 @@ Cada versión es una etiqueta (tag) del repositorio. Corresponden a las carpetas
 | Etiqueta | Carpeta original | Qué es | Guía detallada |
 |---|---|---|---|
 | `v1-original` | `C:\proyecto_pos` | Primer prototipo. Las contraseñas locales están escritas en el código. | — |
-| `v2-final` | `C:\proyecto_pos_final` | Inicio de sesión, roles, seguridad, bitácora, Mermas y Compras V2. | `README_SIGMA_FINAL.md` |
-| `v3-rediseno` | `C:\proyecto_pos_rediseno` | Igual que la v2, con el diseño nuevo de las páginas y una demo sin Docker. **Es la más reciente** (rama `main`). | `README_REDISENO.md` |
+| `v2-final` | `C:\proyecto_pos_final` | Inicio de sesión, roles, seguridad, bitácora, Mermas y Compras V2. | `README_SIGMA_FINAL.md` (dentro de esa etiqueta) |
+| `v3-rediseno` | `C:\proyecto_pos_rediseno` | Igual que la v2, con el diseño nuevo de las páginas y una demo sin Docker. **Es la más reciente** (rama `main`). | Este archivo |
 
 Para cambiar de versión dentro de una copia descargada:
 ```powershell

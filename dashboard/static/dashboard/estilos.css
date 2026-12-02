@@ -131,6 +131,20 @@ p { margin: 0; }
 }
 
 .menu a .icono { opacity: 0.9; }
+/* Botón «Actualizar datos»: al final del menú, justo sobre el perfil, destacado */
+.lateral-actualizar { margin: auto 0 0; padding-top: 16px; }
+.lateral-actualizar + .lateral-pie { margin-top: 14px; }
+.boton-actualizar {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+    padding: 11px 12px; background: rgba(168, 72, 31, 0.22); border: 1px solid #C2622F; border-radius: 10px;
+    color: #FFFDF9; font: inherit; font-weight: 700; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.boton-actualizar:hover { background: var(--primario); border-color: var(--primario); box-shadow: 0 6px 16px rgba(168, 72, 31, 0.35); }
+.boton-actualizar:disabled { cursor: progress; opacity: 0.75; background: rgba(168, 72, 31, 0.22); border-color: #C2622F; box-shadow: none; }
+.boton-actualizar:disabled .icono { animation: girar 1.2s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .boton-actualizar:disabled .icono { animation: none; } }
 .menu .contador {
     margin-left: auto;
     min-width: 22px;

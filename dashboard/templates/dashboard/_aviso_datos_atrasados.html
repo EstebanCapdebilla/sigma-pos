@@ -1,0 +1,12 @@
+{% comment %}
+  Aviso de datos atrasados (Inicio y Compras): el ETL no ha terminado bien en más de un día.
+  Se basa en cuándo corrió el ETL, no en la última venta. Variable: datos_atrasados (views.datos_atrasados).
+{% endcomment %}
+{% if datos_atrasados %}
+    <div class="caja-clave consejo aviso-historial" role="note">
+        <strong>Los datos podrían estar atrasados:</strong>
+        {% if datos_atrasados.fecha %}la última copia desde Odoo fue el {{ datos_atrasados.fecha|date:"l j \d\e F" }}.{% else %}todavía no hay ninguna copia desde Odoo registrada.{% endif %}
+        Las ventas, el stock y las sugerencias no incluyen lo que pasó después.
+        {% if puede_admin %}Usa <strong>Actualizar datos</strong> en el menú para traerlos ahora.{% else %}Avísale al administrador.{% endif %}
+    </div>
+{% endif %}

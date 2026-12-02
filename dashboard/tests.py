@@ -396,3 +396,140 @@ class InsumosSinRevisarTests(DatosSigma):
         self.nuevo.refresh_from_db()
         self.assertTrue(self.nuevo.revisado)
         self.assertFalse(self.nuevo.es_critico)
+
+
+# ---------------------------------------------------------------------------
+# Proyección desde la última foto de stock, datos atrasados y botón «Actualizar datos»
+# ---------------------------------------------------------------------------
+
+from unittest import mock  # noqa: E402
+
+from django.utils import timezone  # noqa: E402
+
+import proyeccion_bd  # noqa: E402
+
+from .models import EjecucionPipeline, EtlEjecucion  # noqa: E402
+
+
+class InicioProyeccionTests(DatosSigma):
+    def test_parte_el_dia_siguiente_a_la_ultima_venta_si_la_foto_es_de_ese_dia(self):
+        desde, fecha_stock = proyeccion_bd.inicio_y_fecha_stock(pd.Timestamp(HOY))
+        self.assertEqual(desde, pd.Timestamp(HOY + timedelta(days=1)))
+        self.assertEqual(fecha_stock, HOY)
+
+    def test_con_una_foto_mas_nueva_parte_ese_dia_y_usa_su_stock(self):
+        # El ETL corrió dos días después de la última venta: no se sugiere para días que ya pasaron
+        nueva = HOY + timedelta(days=2)
+        fecha(nueva)
+        FactStockDiario.objects.create(fecha_id=nueva, insumo=self.pan, cantidad_disponible=Decimal('5'), valor_stock=750)
+        FactCompra.objects.create(fecha_id=nueva, insumo=self.pan, cantidad=Decimal('30'), costo_unitario=Decimal('150'),
+                                  costo_total=Decimal('4500'))
+        desde, fecha_stock = proyeccion_bd.inicio_y_fecha_stock(pd.Timestamp(HOY))
+        self.assertEqual(desde, pd.Timestamp(nueva))
+        self.assertEqual(fecha_stock, nueva)
+        # La recepción de ese día ya cuenta en el stock que se resta a la compra
+        self.assertEqual(proyeccion_bd.stock_al_cierre(fecha_stock)[self.pan.insumo_id], 35.0)
+
+
+class DatosAtrasadosTests(DatosSigma):
+    def etl(self, dias_atras):
+        fin = timezone.now() - timedelta(days=dias_atras)
+        EtlEjecucion.objects.create(inicio=fin - timedelta(minutes=1), fin=fin, estado='OK')
+
+    def test_avisa_si_el_etl_no_corre_hace_mas_de_un_dia(self):
+        self.etl(3)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse('dashboard:inicio')), 'Los datos podrían estar atrasados')
+        self.client.force_login(self.encargado)
+        r = self.client.get(reverse('dashboard:sugerencias'))
+        self.assertContains(r, 'Los datos podrían estar atrasados')
+        self.assertContains(r, 'Avísale al administrador')
+
+    def test_no_avisa_si_el_etl_corrio_hoy(self):
+        self.etl(0)
+        self.client.force_login(self.admin)
+        self.assertNotContains(self.client.get(reverse('dashboard:inicio')), 'Los datos podrían estar atrasados')
+
+    def test_compras_muestra_los_dias_que_cubre(self):
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse('dashboard:sugerencias'))
+        self.assertEqual(r.context['cubre'], (HOY + timedelta(days=1), HOY + timedelta(days=7)))
+
+
+@mock.patch('dashboard.views.subprocess.Popen')
+class ActualizarDatosTests(DatosSigma):
+    url = reverse('dashboard:actualizar_datos')
+
+    def test_administrador_lanza_la_actualizacion_en_segundo_plano(self, popen):
+        self.client.force_login(self.admin)
+        r = self.client.post(self.url)
+        self.assertRedirects(r, reverse('dashboard:inicio'))
+        registro = EjecucionPipeline.objects.get()
+        self.assertEqual((registro.estado, registro.usuario), ('EN_CURSO', self.admin))
+        comando = popen.call_args.args[0]
+        self.assertTrue(comando[1].endswith('pipeline.py'))
+        self.assertEqual(comando[2:], ['--registro', str(registro.pk)])
+        self.assertTrue(BitacoraAccion.objects.filter(accion='datos_actualizados').exists())
+        # Mientras corre: Inicio lo dice, se recarga sola y el botón queda desactivado
+        r = self.client.get(reverse('dashboard:inicio'))
+        self.assertContains(r, 'Actualizando los datos…')
+        self.assertContains(r, 'http-equiv="refresh"')
+        self.assertContains(r, 'Actualizando…</button>')
+
+    def test_no_lanza_dos_a_la_vez(self, popen):
+        EjecucionPipeline.objects.create(inicio=timezone.now())
+        self.client.force_login(self.admin)
+        self.client.post(self.url)
+        self.assertEqual(EjecucionPipeline.objects.count(), 1)
+        popen.assert_not_called()
+
+    def test_una_actualizacion_colgada_no_bloquea(self, popen):
+        EjecucionPipeline.objects.create(inicio=timezone.now() - timedelta(hours=2))
+        self.client.force_login(self.admin)
+        self.client.post(self.url)
+        self.assertEqual(EjecucionPipeline.objects.count(), 2)
+        popen.assert_called_once()
+
+    def test_solo_administrador_y_solo_post(self, popen):
+        self.client.force_login(self.encargado)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.assertNotContains(self.client.get(reverse('dashboard:inicio')), 'Actualizar datos')
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        popen.assert_not_called()
+
+    def test_inicio_muestra_cuanto_demoro(self, popen):
+        ahora = timezone.now()
+        EjecucionPipeline.objects.create(inicio=ahora - timedelta(seconds=50), fin_etl=ahora - timedelta(seconds=44),
+                                         fin=ahora, estado='OK')
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse('dashboard:inicio'))
+        self.assertContains(r, 'Datos actualizados en 50 segundos')
+        self.assertContains(r, '6 s copiando desde Odoo y 44 s calculando la proyección')
+        self.assertNotContains(r, 'http-equiv="refresh"')
+
+
+class PipelineTests(TestCase):
+    """scripts/pipeline.py: anota cuánto demora cada paso y se detiene si uno falla."""
+
+    def setUp(self):
+        import pipeline
+        self.pipeline = pipeline
+        self.registro = EjecucionPipeline.objects.create(inicio=timezone.now())
+
+    def test_termina_bien(self):
+        pasos = [('uno', ['-c', 'print(1)']), ('dos', ['-c', 'print(2)'])]
+        self.assertEqual(self.pipeline.ejecutar(self.registro, pasos), 0)
+        self.registro.refresh_from_db()
+        self.assertEqual(self.registro.estado, 'OK')
+        self.assertIsNotNone(self.registro.fin_etl)
+        self.assertIsNotNone(self.registro.duracion)
+
+    def test_se_detiene_si_falla_un_paso(self):
+        pasos = [('Datos desde Odoo', ['-c', 'import sys; print("sin conexión"); sys.exit(1)']), ('dos', ['-c', 'print(2)'])]
+        self.assertEqual(self.pipeline.ejecutar(self.registro, pasos), 1)
+        self.registro.refresh_from_db()
+        self.assertEqual(self.registro.estado, 'ERROR')
+        self.assertIn('Falló «Datos desde Odoo»', self.registro.mensaje)
+        self.assertIn('sin conexión', self.registro.mensaje)
+        self.assertIsNone(self.registro.fin_etl)

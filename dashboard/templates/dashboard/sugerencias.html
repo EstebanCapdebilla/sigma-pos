@@ -13,7 +13,7 @@
     <div class="encabezado-pagina">
         <div>
             <h1>Qué comprar</h1>
-            {% if not sin_datos %}<p class="subtitulo">Para los próximos {{ horizonte }} días · datos hasta el {{ fecha_ref|date:"l j \d\e F" }}</p>{% endif %}
+            {% if not sin_datos %}<p class="subtitulo">Para los próximos {{ horizonte }} días{% if cubre %} · del {{ cubre.0|date:"l j" }} al {{ cubre.1|date:"l j \d\e F" }}{% endif %} · ventas hasta el {{ fecha_ref|date:"l j \d\e F" }}</p>{% endif %}
         </div>
         {% if not sin_datos %}
             <div class="acciones-pagina">
@@ -31,6 +31,8 @@
             </div>
         </section>
     {% else %}
+
+        {% include 'dashboard/_aviso_datos_atrasados.html' %}
 
         {# ---------- Resumen de la lista ---------- #}
         <section class="kpis tres" aria-label="Resumen de la lista">

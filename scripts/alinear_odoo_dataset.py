@@ -19,7 +19,7 @@ import sys
 from cargar_menu_odoo import IVA, Odoo
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATOS = os.path.join(RAIZ, 'Dataset Nuevo', 'dataset')
+DATOS = os.path.join(RAIZ, 'Dataset nuevo', 'dataset')
 
 # Código en el dataset → nombre actual en Odoo, cuando el insumo ya existe con otro nombre
 ANTES = {
