@@ -3,6 +3,7 @@
 # En el servidor de AWS este archivo NO se usa. Ver "Probar en el PC" en despliegue/MANUAL_AWS.md.
 #   web  -> http://127.0.0.1:8080
 #   odoo -> http://127.0.0.1:18069
+#   nginx -> http://127.0.0.1:8081 (SIGMA; Odoo por nginx necesita un nombre odoo.*, no se prueba aquí)
 services:
   odoo:
     ports: !override ["127.0.0.1:18069:8069"]
@@ -10,3 +11,5 @@ services:
     ports: !reset []
   web:
     ports: !override ["127.0.0.1:8080:8000"]
+  nginx:
+    ports: !override ["127.0.0.1:8081:80"]
